@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src blob:; media-src blob:; form-action 'self'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Lấy bài tập tiếng Anh</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main>
+    <nav class="app-nav" aria-label="Công cụ">
+      <a href="#lay-de" id="collect-tab" aria-current="page">Lấy và lưu đề</a>
+      <a href="#lam-test" id="practice-tab">Làm test full</a>
+    </nav>
+    <div id="collect-view" class="app-view">
+    <section class="source-panel" aria-labelledby="app-title">
+      <h1 id="app-title">Lấy bài tập<br>tiếng Anh từ web</h1>
+      <p>Dán link để lấy câu hỏi, đáp án, hình ảnh và âm thanh có trên trang được hỗ trợ.</p>
+
+      <form id="source-form">
+        <label for="source-url">Link trang bài tập</label>
+        <div class="input-row">
+          <input id="source-url" name="url" type="url" placeholder="https://…" required autocomplete="url" maxlength="2048" spellcheck="false">
+          <button type="submit" id="fetch-button" class="primary">Lấy bài tập</button>
+        </div>
+        <p id="source-feedback" class="source-feedback" role="status" hidden></p>
+        <div class="examples">
+          <button type="button" id="hosted-extension" hidden>Tải tiện ích Chrome</button>
+          <button type="button" id="web-example">Dùng link mẫu</button>
+          <button type="button" id="offline-example">Xem mẫu ngoại tuyến</button>
+        </div>
+      </form>
+
+    </section>
+
+    <section class="results-panel" aria-labelledby="results-title">
+      <div class="results-header">
+        <h2 id="results-title">Kết quả</h2>
+        <div class="export-actions">
+          <button type="button" id="export-csv" disabled>Tải CSV</button>
+          <button type="button" id="export-json" disabled>Tải JSON</button>
+        </div>
+      </div>
+      <p id="status" class="status" role="status">Các câu hỏi trắc nghiệm và điền vào chỗ trống sẽ xuất hiện ở đây.</p>
+      <div id="result-source" class="result-source" hidden></div>
+      <form id="save-form" class="save-form" hidden>
+        <label for="exam-name">Tên đề khi lưu</label>
+        <div class="input-row">
+          <input id="exam-name" maxlength="100" required autocomplete="off" placeholder="Ví dụ: TOEIC Test 1">
+          <button type="submit" class="primary" id="save-exam">Chọn nơi lưu và lưu đề</button>
+        </div>
+        <div class="save-options" id="save-options" hidden>
+          <button type="button" id="save-zip" hidden>Lưu đề ZIP</button>
+          <button type="button" id="toggle-save-path" aria-controls="save-path-field" aria-expanded="false">Nhập đường dẫn thư mục</button>
+          <button type="button" id="cancel-save-picker" hidden>Hủy chọn thư mục</button>
+        </div>
+        <div class="save-path-field" id="save-path-field" hidden>
+          <label for="parent-folder-path">Đường dẫn thư mục cha</label>
+          <input id="parent-folder-path" placeholder="Ví dụ E:\Learn English\test" autocomplete="off" spellcheck="false">
+        </div>
+        <p id="save-feedback" class="inline-feedback" role="status"></p>
+      </form>
+      <ol id="questions" class="questions" hidden></ol>
+    </section>
+    </div>
+
+    <div id="practice-view" class="app-view" hidden>
+      <section class="source-panel practice-intro" aria-labelledby="practice-title">
+        <h1 id="practice-title">Làm test full</h1>
+        <p>Chọn đề và đặt thời gian làm bài.</p>
+      </section>
+      <section id="practice-setup" class="results-panel" aria-labelledby="setup-title">
+        <h2 id="setup-title">Chọn đề và thời gian</h2>
+        <div class="actions">
+          <button type="button" id="open-exam">Chọn thư mục chứa đề</button>
+          <button type="button" id="open-json">Mở tệp JSON</button>
+          <button type="button" id="use-current" disabled>Dùng đề đang xem</button>
+        </div>
+        <input type="file" id="exam-files" webkitdirectory multiple hidden>
+        <input type="file" id="exam-json" accept=".json,application/json" hidden>
+        <p id="library-status" class="inline-feedback" role="status">Chọn thư mục chứa các đề đã lưu để xem danh sách.</p>
+        <div id="exam-library" class="exam-library" hidden>
+          <label for="library-exam">Đề đã lưu</label>
+          <select id="library-exam"></select>
+        </div>
+        <p id="setup-feedback" class="inline-feedback" role="status"></p>
+        <form id="start-test" class="start-form">
+          <label for="minutes">Thời gian làm bài (phút)</label>
+          <input id="minutes" type="number" min="1" max="600" step="1" value="120" required>
+          <label class="checkbox" for="shuffle"><input type="checkbox" id="shuffle"> Trộn thứ tự câu hoặc nhóm câu trong từng Part</label>
+          <button type="submit" id="start-button" class="primary" disabled>Bắt đầu làm bài</button>
+        </form>
+      </section>
+      <section id="practice-board" class="results-panel practice-board" aria-labelledby="active-title" hidden>
+        <header class="test-bar">
+          <div><h2 id="active-title"></h2><p id="progress" class="inline-feedback"></p></div>
+          <div class="actions test-actions">
+            <span id="remaining" class="timer" role="timer" aria-label="Thời gian còn lại"></span>
+            <button type="button" id="finish-test" class="primary">Nộp bài</button>
+            <button type="button" id="retry-test" hidden>Thiết lập lượt mới</button>
+          </div>
+        </header>
+        <p id="grade-feedback" class="grade-summary" role="status" hidden></p>
+        <nav id="part-nav" class="part-nav" aria-label="Các Part"></nav>
+        <div class="test-layout">
+          <div class="test-main">
+            <div class="test-part-header"><h3 id="active-part"></h3><p id="active-unit"></p></div>
+            <div id="test-unit" class="test-unit">
+              <section id="group-context" class="test-context" aria-label="Nội dung dùng chung" hidden></section>
+              <div id="active-question" class="test-questions"></div>
+            </div>
+            <div class="actions question-actions">
+              <button type="button" id="previous-question">Mục trước</button>
+              <button type="button" id="next-question">Mục tiếp</button>
+            </div>
+          </div>
+          <aside class="test-index" aria-labelledby="test-index-title">
+            <h3 id="test-index-title">Câu hỏi trong Part</h3>
+            <nav id="question-nav" class="question-nav" aria-labelledby="test-index-title"></nav>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

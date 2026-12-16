@@ -1,0 +1,23 @@
+import { strToU8, zipSync } from './vendor/fflate.mjs';
+import extensionSources from './vendor/extension-sources.mjs';
+
+export function hostedExtension(origin) {
+  const target = new URL(origin);
+  if (target.protocol !== 'https:' || target.port) throw new Error('Mở công cụ qua địa chỉ HTTPS của hosting.');
+  target.search = '';
+  target.hash = '';
+  if (!target.pathname.endsWith('/')) target.pathname += '/';
+  const hostPattern = `${target.origin}/*`;
+  const manifest = JSON.parse(extensionSources['manifest.json']);
+  manifest.name = 'Lấy bài tập TOEIC từ Chrome (online)';
+  const sourcePatterns = new Set(manifest.content_scripts[0].matches);
+  manifest.host_permissions = [hostPattern, ...manifest.host_permissions.filter((pattern) => !sourcePatterns.has(pattern))];
+  manifest.content_scripts[0].matches = [hostPattern];
+  const files = {
+    ...extensionSources,
+    'manifest.json': JSON.stringify(manifest, null, 2),
+    'tool-config.js': `globalThis.englishToolConfig = ${JSON.stringify({ launchUrl: target.href, allowedOrigins: [target.origin], toolPaths: { [target.origin]: target.pathname } })};`,
+    'CAI-DAT.txt': 'Giải nén ZIP. Trong Chrome, mở chrome://extensions, bật Chế độ dành cho nhà phát triển, bấm Tải tiện ích đã giải nén và chọn thư mục có manifest.json.',
+  };
+  return zipSync(Object.fromEntries(Object.entries(files).map(([name, contents]) => [name, strToU8(contents)])));
+}
