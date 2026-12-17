@@ -3,69 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Trang cá nhân của nguyendaj36 — nơi giới thiệu bản thân và các dự án web đang phát triển.">
-  <meta name="theme-color" content="#f3f6f8">
+  <meta name="theme-color" content="#f8f5ec">
+  <meta name="description" content="Trang cá nhân của nguyendaj36, người xây dựng các công cụ web để học và luyện tiếng Anh.">
+  <title>Giới thiệu · nguyendaj36</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./site.css">
-  <title>Giới thiệu — nguyendaj36</title>
 </head>
 <body>
-  <a class="skip-link" href="#main">Chuyển đến nội dung</a>
-  <header class="site-header">
-    <div class="frame header-inner">
-      <a class="wordmark" href="./" aria-label="nguyendaj36 — trang chủ">nguyendaj36<span>.</span></a>
-      <nav class="main-nav" aria-label="Điều hướng chính">
-        <a href="./" aria-current="page">Giới thiệu</a>
-        <a href="./cong-cu/">Công cụ</a>
-      </nav>
-      <a class="header-github" href="https://github.com/nguyendaj36" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
-    </div>
+  <a class="skip" href="#main">Đến nội dung</a>
+  <header class="mast">
+    <a class="brand" href="./"><img src="./favicon.svg" width="30" height="30" alt="">nguyendaj36</a>
+    <nav aria-label="Điều hướng chính">
+      <a href="./" aria-current="page">Giới thiệu</a>
+      <a href="./cong-cu/">Công cụ</a>
+    </nav>
+    <a class="profile" href="https://github.com/nguyendaj36">GitHub <span aria-hidden="true">↗</span></a>
   </header>
-
-  <main class="frame home-main" id="main">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> Trang cá nhân · nguyendaj36</p>
-        <h1 id="hero-title">Xin chào,<br>mình là <span>nguyendaj36</span><i>.</i></h1>
-        <p class="hero-description">Mình đang phát triển các ứng dụng và công cụ web phục vụ việc học — bắt đầu từ những nhu cầu thực tế, rồi biến chúng thành trải nghiệm dễ dùng.</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="./cong-cu/">Khám phá công cụ <span aria-hidden="true">↗</span></a>
-          <a class="button button-secondary" href="https://github.com/nguyendaj36" target="_blank" rel="noopener noreferrer">Xem GitHub</a>
-        </div>
+  <main id="main">
+    <section class="cover" aria-labelledby="intro">
+      <div class="cover-copy">
+        <p class="kicker">Giới thiệu bản thân</p>
+        <h1 id="intro">Xin chào,<br><em>mình là</em><br><strong>nguyendaj36<span>.</span></strong></h1>
+        <p class="lede">Mình viết công cụ web cho việc học hằng ngày. Dự án gần đây của mình bắt đầu từ một câu hỏi nhỏ: làm sao để nghe và luyện lại một đề TOEIC đã làm?</p>
+        <a class="action" href="./cong-cu/">Khám phá công cụ <span aria-hidden="true">→</span></a>
       </div>
-      <div class="hero-art" aria-hidden="true">
-        <div class="art-grid"></div>
-        <div class="art-orbit art-orbit-one"></div>
-        <div class="art-orbit art-orbit-two"></div>
-        <div class="art-core">N<span>.</span></div>
-        <div class="art-caption"><span>BUILD</span><span>LEARN</span><span>REPEAT</span></div>
-        <span class="art-spark art-spark-one"></span>
-        <span class="art-spark art-spark-two"></span>
-      </div>
+      <div class="photo"><img src="./desk.jpg" width="1536" height="1024" alt="Tai nghe, bàn phím và cuốn sổ màu cam dưới nắng."></div>
     </section>
-
-    <section class="about" aria-labelledby="about-title">
-      <div class="section-heading">
-        <p class="eyebrow">Về mình</p>
-        <h2 id="about-title">Học hỏi bằng cách<br>tạo ra sản phẩm.</h2>
-      </div>
-      <div class="about-details">
-        <p class="about-intro">Mình thích tìm cách dùng công nghệ để giải quyết những việc cụ thể. Hiện tại, mình tập trung xây dựng các công cụ học tập và hoàn thiện dự án luyện đề TOEIC.</p>
-        <div class="about-facts">
-          <article class="fact-card"><span class="fact-number">01</span><h3>Web</h3><p>Ứng dụng và công cụ chạy trên trình duyệt.</p></article>
-          <article class="fact-card"><span class="fact-number">02</span><h3>Học tập</h3><p>Sản phẩm hỗ trợ ôn luyện và thực hành.</p></article>
-          <article class="fact-card"><span class="fact-number">03</span><h3>Đang làm</h3><p>Trình lưu và luyện đề TOEIC Listening &amp; Reading.</p></article>
-        </div>
-      </div>
+    <section class="about" aria-labelledby="about-heading">
+      <h2 id="about-heading">Về mình</h2>
+      <dl>
+        <div><dt>Mình làm gì</dt><dd>Phát triển ứng dụng chạy trên trình duyệt.</dd></div>
+        <div><dt>Mình quan tâm</dt><dd>Tự học tiếng Anh và thiết kế công cụ học tập.</dd></div>
+      </dl>
     </section>
   </main>
-
-  <footer class="site-footer">
-    <div class="frame footer-inner">
-      <a class="wordmark footer-wordmark" href="./">nguyendaj36<span>.</span></a>
-      <span>© 2026 · nguyendaj36.id.vn</span>
-      <a href="./cong-cu/">Xem các công cụ <span aria-hidden="true">↗</span></a>
-    </div>
-  </footer>
+  <footer><span>© 2026 nguyendaj36</span><a href="./cong-cu/">Đến trang công cụ <span aria-hidden="true">→</span></a></footer>
 </body>
 </html>

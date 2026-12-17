@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src blob:; media-src blob:; form-action 'self'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src blob:; form-action 'self'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
@@ -13,12 +13,13 @@
 <body>
   <main>
     <nav class="app-nav" aria-label="Công cụ">
+      <a id="catalog-link" href="../cong-cu/" hidden>← Công cụ</a>
       <a href="#lay-de" id="collect-tab" aria-current="page">Lấy và lưu đề</a>
       <a href="#lam-test" id="practice-tab">Làm test full</a>
     </nav>
     <div id="collect-view" class="app-view">
     <section class="source-panel" aria-labelledby="app-title">
-      <h1 id="app-title">Lấy bài tập<br>tiếng Anh từ web</h1>
+      <h1 id="app-title">Lấy và lưu đề tiếng Anh</h1>
       <p>Dán link để lấy câu hỏi, đáp án, hình ảnh và âm thanh có trên trang được hỗ trợ.</p>
 
       <form id="source-form">

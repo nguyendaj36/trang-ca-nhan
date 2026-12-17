@@ -29,6 +29,7 @@ const pathField = document.querySelector('#save-path-field');
 const parentFolderPath = document.querySelector('#parent-folder-path');
 const cancelSavePicker = document.querySelector('#cancel-save-picker');
 const hosted = location.protocol === 'https:';
+document.querySelector('#catalog-link').hidden = location.pathname !== '/tool/' && location.pathname !== '/tool/index.html';
 const windowsSave = !hosted && (navigator.userAgentData?.platform ?? navigator.platform).startsWith('Win');
 const canPickDirectory = typeof window.showDirectoryPicker === 'function';
 const collectView = document.querySelector('#collect-view');
