@@ -75,7 +75,6 @@ function showResult(data, bundle = null) {
   previewUrls.clear();
   result = data;
   resultBundle = data ? bundle ?? { exam: normalizeExam(data), media: new Map() } : null;
-  practice.setCurrent(resultBundle);
   csvButton.disabled = !data;
   jsonButton.disabled = !data;
   questionList.hidden = !data;
@@ -310,7 +309,7 @@ async function runSave(button, save) {
 
 async function saveExamZip(name, bundle) {
   const message = await saveExport(name, 'zip', 'application/zip', () => examZip(name, bundle), 'Đang đóng gói và lưu đề…');
-  saveFeedback.textContent = `${message} Giải nén để mở trong Làm test full.`;
+  saveFeedback.textContent = `${message} Giải nén để mở trong mục Luyện đề.`;
 }
 
 form.addEventListener('submit', (event) => {
@@ -402,7 +401,7 @@ async function saveExam(bundle) {
     saveFeedback.textContent = 'Đang lưu đề…';
     saveFeedback.toggleAttribute('data-loading', true);
     const folder = await saveExamFolder(directory, name, bundle);
-    saveFeedback.textContent = `Đã lưu vào ${directory.name} / ${folder}. Bạn có thể mở thư mục này trong Làm test full.`;
+    saveFeedback.textContent = `Đã lưu vào ${directory.name} / ${folder}. Bạn có thể mở thư mục này trong mục Luyện đề.`;
   } finally {
     saveRequest = undefined;
     toggleSavePath.disabled = false;

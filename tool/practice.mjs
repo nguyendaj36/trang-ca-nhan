@@ -27,7 +27,10 @@ export function createPractice() {
   const activePart = find('active-part');
   const activeUnit = find('active-unit');
   const startButton = find('start-button');
-  const currentButton = find('use-current');
+  const partPicker = find('part-picker');
+  const allParts = find('all-parts');
+  const partOptions = find('part-options');
+  const selectionSummary = find('selection-summary');
   const openButtons = [find('open-exam'), find('open-json')];
   const finishButton = find('finish-test');
   const timerView = find('remaining');
@@ -36,7 +39,6 @@ export function createPractice() {
   const previous = find('previous-question');
   const next = find('next-question');
   const mediaUrls = new Map();
-  let current;
   let selected;
   let library = [];
   let attempt;
@@ -44,14 +46,49 @@ export function createPractice() {
   let busy = false;
   let displayedUnit;
 
+  function chosenParts() {
+    return [...partOptions.querySelectorAll('input:checked')].map((input) => Number(input.value));
+  }
+
+  function updateSelection() {
+    const parts = chosenParts();
+    const total = partOptions.childElementCount;
+    allParts.checked = total > 0 && parts.length === total;
+    allParts.indeterminate = parts.length > 0 && parts.length < total;
+    startButton.disabled = busy || !parts.length;
+    if (parts.length) {
+      const count = selected.exam.questions.filter(({ part }) => parts.includes(part)).length;
+      selectionSummary.textContent = `Đã chọn ${parts.length}/${total} Part · ${count} câu.`;
+    } else {
+      selectionSummary.textContent = selected ? 'Chọn ít nhất một Part để bắt đầu.' : '';
+    }
+  }
+
+  allParts.addEventListener('change', () => {
+    for (const input of partOptions.querySelectorAll('input')) input.checked = allParts.checked;
+    updateSelection();
+  });
+  partOptions.addEventListener('change', updateSelection);
+
   function select(bundle) {
     for (const url of mediaUrls.values()) URL.revokeObjectURL(url);
     mediaUrls.clear();
     selected = bundle;
+    partOptions.replaceChildren();
+    for (const part of bundle?.exam.parts ?? []) {
+      const label = element('label', '', 'checkbox');
+      const input = element('input');
+      input.type = 'checkbox';
+      input.value = String(part);
+      input.checked = true;
+      label.append(input, `Part ${part}`);
+      partOptions.append(label);
+    }
+    partPicker.hidden = !bundle;
+    updateSelection();
     if (!bundle) {
       feedback.textContent = '';
       feedback.classList.remove('error');
-      startButton.disabled = true;
       return;
     }
     const { exam, media } = bundle;
@@ -60,7 +97,6 @@ export function createPractice() {
     feedback.textContent = `${exam.title} · ${exam.questions.length} câu · ${exam.parts.length} Part${readyAudio}.`
       + (missing ? ' Hãy lấy lại đề từ link gốc để bổ sung âm thanh.' : '');
     feedback.classList.remove('error');
-    startButton.disabled = busy;
   }
 
   async function load(input, message, action) {
@@ -69,7 +105,7 @@ export function createPractice() {
     if (!files.length || busy) return;
     busy = true;
     startButton.disabled = true;
-    currentButton.disabled = true;
+    partPicker.disabled = true;
     librarySelect.disabled = true;
     openButtons.forEach((button) => { button.disabled = true; });
     feedback.textContent = message;
@@ -87,10 +123,10 @@ export function createPractice() {
       busy = false;
       feedback.removeAttribute('data-loading');
       startButton.removeAttribute('aria-busy');
-      currentButton.disabled = !current;
+      partPicker.disabled = false;
       librarySelect.disabled = false;
       openButtons.forEach((button) => { button.disabled = false; });
-      startButton.disabled = !selected;
+      updateSelection();
     }
   }
 
@@ -181,10 +217,10 @@ export function createPractice() {
 
   function partButtons(question) {
     partNav.replaceChildren();
-    partNav.hidden = selected.exam.parts.length < 2;
+    partNav.hidden = attempt.parts.length < 2;
     const sections = selected.exam.format === 'toeic'
-      ? [['Listening', selected.exam.parts.filter((part) => part <= 4)], ['Reading', selected.exam.parts.filter((part) => part > 4)]]
-      : [['', selected.exam.parts]];
+      ? [['Listening', attempt.parts.filter((part) => part <= 4)], ['Reading', attempt.parts.filter((part) => part > 4)]]
+      : [['', attempt.parts]];
     for (const [title, parts] of sections) {
       if (!parts.length) continue;
       const section = element('div', '', 'test-section');
@@ -351,19 +387,17 @@ export function createPractice() {
   librarySelect.addEventListener('change', () => {
     if (!busy) select(library[librarySelect.value]?.bundle ?? null);
   });
-  currentButton.addEventListener('click', () => {
-    if (!current || busy) return;
-    librarySelect.value = '';
-    select(current);
-  });
   find('start-test').addEventListener('submit', (event) => {
     event.preventDefault();
     if (!selected || busy || attempt) return;
+    const parts = chosenParts();
+    if (!parts.length) return;
     const minutes = parseMinutes(find('minutes').value);
-    const questions = orderQuestions(selected.exam, find('shuffle').checked);
+    const included = selected.exam.questions.filter(({ part }) => parts.includes(part));
+    const questions = orderQuestions({ parts, questions: included }, find('shuffle').checked);
     const blocks = new Map(questionBlocks(questions).flatMap((block) => block.map(({ id }) => [id, block])));
     const positions = new Map(questions.map(({ id }, index) => [id, index]));
-    attempt = { questions, blocks, positions, answers: new Map(),
+    attempt = { parts, questions, blocks, positions, answers: new Map(),
       groups: new Map(selected.exam.groups.map((group) => [group.id, group])), position: 0, deadline: Date.now() + minutes * 60_000 };
     displayedUnit = undefined;
     checkView();
@@ -404,10 +438,6 @@ export function createPractice() {
   }
 
   return {
-    setCurrent(bundle) {
-      current = bundle;
-      currentButton.disabled = busy || !bundle;
-    },
     pauseMedia() {
       board.querySelectorAll('audio').forEach((audio) => audio.pause());
     },

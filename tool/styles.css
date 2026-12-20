@@ -45,6 +45,11 @@ h1 {
   letter-spacing: -0.045em;
 }
 h2 { font-size: 1.45rem; letter-spacing: -0.02em; }
+#app-title {
+  font-family: Cambria, "Times New Roman", "Noto Serif", serif;
+  letter-spacing: normal;
+  line-height: 1.25;
+}
 .source-panel p { margin-top: 0.9rem; color: #dae3d7; }
 .source-panel .source-feedback { color: #b8efd7; }
 .source-panel .source-feedback.error { color: #ffc1b8; }
@@ -146,6 +151,11 @@ a { color: #1754a9; text-underline-offset: 0.18em; }
 .exam-library select { width: 100%; padding: 0.72rem 0.85rem; border: 1px solid #a8bad7; border-radius: 0.55rem; background: #fff; color: #172640; font: inherit; }
 .start-form { display: grid; gap: 0.55rem; justify-items: start; border-top: 1px solid #e1e7f0; padding-top: 1rem; }
 .start-form input[type='number'] { width: 8rem; }
+.part-picker { width: 100%; min-inline-size: 0; margin: 0 0 0.6rem; padding: 0; border: 0; }
+.part-picker legend { padding: 0; margin-bottom: 0.55rem; font-weight: 600; }
+.part-options { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.6rem; }
+.part-options label { padding: 0.45rem 0.7rem; border: 1px solid #c7d1c9; border-radius: 0.5rem; cursor: pointer; }
+.part-options label:has(:checked) { border-color: #91b49e; background: #edf5ef; }
 .checkbox, .answer-choice { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0; }
 .checkbox input, .answer-choice input { flex: 0 0 auto; width: 1rem; height: 1rem; margin: 0.24rem 0 0; accent-color: #176642; }
 .practice-intro { padding-block: clamp(1.25rem, 4vw, 2rem); }
