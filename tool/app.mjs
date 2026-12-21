@@ -29,13 +29,13 @@ const pathField = document.querySelector('#save-path-field');
 const parentFolderPath = document.querySelector('#parent-folder-path');
 const cancelSavePicker = document.querySelector('#cancel-save-picker');
 const hosted = location.protocol === 'https:';
-document.querySelector('#catalog-link').hidden = location.pathname !== '/tool/' && location.pathname !== '/tool/index.html';
 const windowsSave = !hosted && (navigator.userAgentData?.platform ?? navigator.platform).startsWith('Win');
 const canPickDirectory = typeof window.showDirectoryPicker === 'function';
 const collectView = document.querySelector('#collect-view');
 const practiceView = document.querySelector('#practice-view');
 const collectTab = document.querySelector('#collect-tab');
 const practiceTab = document.querySelector('#practice-tab');
+const viewPaths = practiceTab.hash ? null : { collect: collectTab.pathname, practice: practiceTab.pathname };
 const practice = createPractice();
 const collectionButtons = [fetchButton, webExample, offlineExample];
 const saveButtons = [saveButton, zipButton, csvButton, jsonButton];
@@ -53,7 +53,15 @@ if (hosted) {
 }
 
 function switchView() {
-  const active = location.hash === '#lam-test';
+  const directory = location.pathname.replace(/\/(?:index\.html)?$/, '') + '/';
+  const active = location.hash === '#lam-test' || (location.hash !== '#lay-de' && directory === viewPaths?.practice);
+  if (viewPaths) {
+    const path = active ? viewPaths.practice : viewPaths.collect;
+    if (location.pathname !== path || location.hash === '#lay-de' || location.hash === '#lam-test') {
+      history.replaceState(null, '', path + location.search);
+    }
+    document.title = (active ? practiceTab : collectTab).textContent;
+  }
   collectView.hidden = active;
   practiceView.hidden = !active;
   collectTab.removeAttribute('aria-current');
@@ -62,6 +70,18 @@ function switchView() {
   if (!active) practice.pauseMedia();
 }
 
+if (viewPaths) {
+  // Switch views in the same document so a timed attempt survives tab navigation.
+  for (const tab of [collectTab, practiceTab]) {
+    tab.addEventListener('click', (event) => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (location.pathname !== tab.pathname) history.pushState(null, '', tab.pathname + location.search);
+      switchView();
+    });
+  }
+  window.addEventListener('popstate', switchView);
+}
 window.addEventListener('hashchange', switchView);
 switchView();
 
@@ -199,7 +219,7 @@ async function loadExercises(url) {
   try {
     let data;
     if (!url) {
-      const response = await fetch('./example.html');
+      const response = await fetch(new URL('./example.html', import.meta.url));
       if (!response.ok) throw new Error('Không mở được mẫu ngoại tuyến.');
       data = extractExercises(await response.text());
     } else if (!toeic) {
@@ -328,7 +348,7 @@ hostedExtensionButton.addEventListener('click', async () => {
   hostedExtensionButton.disabled = true;
   try {
     const { hostedExtension } = await import('./hosted-extension.mjs');
-    downloadFile('tien-ich-toeic-online.zip', hostedExtension(location.href), 'application/zip');
+    downloadFile('tien-ich-toeic-online.zip', hostedExtension(new URL('./', import.meta.url), viewPaths), 'application/zip');
   } catch (error) {
     showFetchStatus(error.message, true);
   } finally {

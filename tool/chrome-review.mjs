@@ -38,7 +38,7 @@ function captureChromeTab(url, progress) {
     window.addEventListener('message', receive);
     const probe = setInterval(() => send('ping'), 400);
     const missingExtension = location.protocol === 'https:'
-      ? 'Chưa kết nối tiện ích. Bấm Tải tiện ích Chrome, giải nén ZIP và nạp thư mục đã giải nén tại chrome://extensions.'
+      ? 'Chưa kết nối tiện ích. Hãy tải bản mới bằng nút Tải tiện ích Chrome, giải nén ZIP rồi nạp lại tiện ích tại chrome://extensions.'
       : 'Tab này chưa kết nối với tiện ích phiên bản mới. Mở công cụ trong Chrome đang có đề TOEIC, bấm Tải lại trên tiện ích tại chrome://extensions rồi thử lại.';
     timer = setTimeout(() => close(missingExtension), 5000);
     send('ping');
