@@ -47,7 +47,8 @@ h1 em { font-weight: normal; color: var(--rust); }
 
 .catalog { padding: clamp(2.8rem, 6vw, 6rem) 0 3rem; }
 .catalog h1 { font: 550 clamp(3rem, 6vw, 5.8rem)/1.1 var(--serif); letter-spacing: -.065em; margin-bottom: 2rem; }
-.project { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); border-radius: .6rem; overflow: hidden; }
+.projects { display: grid; grid-auto-rows: 1fr; gap: 1.5rem; }
+.project { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--rule); border-radius: .6rem; overflow: hidden; }
 .project-copy { align-self: center; padding: clamp(1.5rem, 4vw, 4rem); }
 .project-copy h2 { font: 540 clamp(2rem, 3.3vw, 3.65rem)/1.12 var(--serif); letter-spacing: -.055em; margin: .9rem 0; }
 .actions { display: flex; flex-wrap: wrap; gap: .9rem 1.4rem; align-items: center; margin-top: 1.5rem; }
@@ -58,13 +59,25 @@ h1 em { font-weight: normal; color: var(--rust); }
 .jacket { position: absolute; left: 13%; top: 50%; width: 47%; aspect-ratio: 1; transform: translateY(-48%) rotate(-6deg); background: #b64329; color: #fff6df; display: flex; flex-direction: column; justify-content: space-between; padding: 5%; box-shadow: 4px 8px 14px #36392c40; }
 .jacket span { font-weight: 850; font-size: clamp(1.8rem, 4vw, 3.8rem); line-height: 1; letter-spacing: -.065em; }
 .jacket i { font: italic clamp(1rem, 2.5vw, 2rem)/1.05 var(--serif); }
-.project + .project { margin-top: 1.5rem; }
-.art-preview { display: grid; place-items: center; padding: 1.5rem; background: #101e37; }
-.art-preview img { display: block; width: min(82%, 19rem); height: auto; border: 1px solid #445574; box-shadow: 0 .65rem 1.6rem #06102680; }
+.art-preview { background: #101e37; }
+.art-preview img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: min(calc(100% - 2rem), 19rem);
+  width: auto;
+  max-width: calc(100% - 2rem);
+  object-fit: contain;
+  border: 1px solid #445574;
+  box-shadow: 0 .65rem 1.6rem #06102680;
+}
+.art-preview + .project-copy { padding-block: clamp(.75rem, 1.3vw, 1.5rem); }
+.art-preview + .project-copy .actions { margin-top: .75rem; }
 
 @media (max-width: 48rem) {
   .mast { gap: 1rem; }
   .cover, .project { grid-template-columns: 1fr; }
+  .project { grid-template-rows: auto 1fr; }
   .cover { gap: 2rem; }
   .cover h1 { font-size: clamp(3.2rem, 12vw, 5rem); }
   .photo { min-height: 0; aspect-ratio: 1.65; border-top-right-radius: 3rem; }
@@ -73,6 +86,9 @@ h1 em { font-weight: normal; color: var(--rust); }
   .jacket span { font-size: clamp(2rem, 8vw, 4rem); }
 }
 @media (max-width: 32rem) {
+  .art-preview + .project-copy { padding: 1rem 1.2rem; }
+  .art-preview + .project-copy .actions { gap: .5rem .8rem; }
+  .art-preview + .project-copy .action { padding-inline: .85rem; gap: .6rem; }
   .mast { flex-wrap: wrap; padding-block: .7rem .35rem; gap: .25rem 1rem; }
   .mast nav { order: 1; width: 100%; }
   .profile { border: 0; padding: .5rem 0; }
