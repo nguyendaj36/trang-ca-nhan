@@ -47,6 +47,8 @@ h1 em { font-weight: normal; color: var(--rust); }
 
 .catalog { padding: clamp(2.8rem, 6vw, 6rem) 0 3rem; }
 .catalog h1 { font: 550 clamp(3rem, 6vw, 5.8rem)/1.1 var(--serif); letter-spacing: -.065em; margin-bottom: 2rem; }
+.next { display: flex; align-items: center; gap: 1rem; margin-top: 1.5rem; padding: 1.25rem; border: 1px dashed var(--rule); color: var(--muted); }
+.next span { font-size: 1.45rem; }
 .projects { display: grid; grid-auto-rows: 1fr; gap: 1.5rem; }
 .project { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--rule); border-radius: .6rem; overflow: hidden; }
 .project-copy { align-self: center; padding: clamp(1.5rem, 4vw, 4rem); }
