@@ -58,8 +58,9 @@ h1 em { font-weight: normal; color: var(--rust); }
 .jacket { position: absolute; left: 13%; top: 50%; width: 47%; aspect-ratio: 1; transform: translateY(-48%) rotate(-6deg); background: #b64329; color: #fff6df; display: flex; flex-direction: column; justify-content: space-between; padding: 5%; box-shadow: 4px 8px 14px #36392c40; }
 .jacket span { font-weight: 850; font-size: clamp(1.8rem, 4vw, 3.8rem); line-height: 1; letter-spacing: -.065em; }
 .jacket i { font: italic clamp(1rem, 2.5vw, 2rem)/1.05 var(--serif); }
-.next { display: flex; align-items: center; gap: 1rem; margin-top: 1.5rem; padding: 1.25rem; border: 1px dashed var(--rule); color: var(--muted); }
-.next span { font-size: 1.45rem; }
+.project + .project { margin-top: 1.5rem; }
+.art-preview { display: grid; place-items: center; padding: 1.5rem; background: #101e37; }
+.art-preview img { display: block; width: min(82%, 19rem); height: auto; border: 1px solid #445574; box-shadow: 0 .65rem 1.6rem #06102680; }
 
 @media (max-width: 48rem) {
   .mast { gap: 1rem; }
