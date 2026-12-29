@@ -125,15 +125,23 @@
           <p id="batch-current-step" class="inline-feedback" role="status"></p>
         </div>
 
+        <div id="batch-issues-box" class="batch-issues-box" hidden="">
+          <div class="batch-issues-header">
+            <h3 id="batch-issues-title">Cần chú ý</h3>
+            <button type="button" id="batch-clear-issues" hidden="">Xóa nhật ký lỗi cũ</button>
+          </div>
+          <ul id="batch-issues-list" class="batch-issues-list"></ul>
+        </div>
+
         <div id="batch-categories" class="batch-categories" hidden=""></div>
 
         <div class="batch-toolbar">
           <label class="checkbox" for="batch-only-missing">
             <input type="checkbox" id="batch-only-missing">
-            <span>Chỉ hiện đề chưa tải</span>
+            <span>Chỉ hiện đề chưa tải / thiếu file / lỗi</span>
           </label>
           <div class="actions">
-            <button type="button" id="batch-select-missing" disabled="">Chọn tất cả chưa tải</button>
+            <button type="button" id="batch-select-missing" disabled="">Chọn đề chưa tải &amp; thiếu file</button>
             <button type="button" id="batch-select-visible" disabled="">Chọn mục đang lọc</button>
             <button type="button" id="batch-clear-selection" disabled="">Bỏ chọn tất cả</button>
           </div>

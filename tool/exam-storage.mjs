@@ -1,4 +1,4 @@
-import { attachedPaths, examToCsv, normalizeExam } from './exam.mjs';
+import { attachedPaths, examToCsv, listeningAvailability, normalizeExam } from './exam.mjs';
 import { renderReview } from './exam-viewer.mjs';
 
 const manifest = 'review.json';
@@ -124,10 +124,80 @@ export function prepareExamFolder(input, bundle) {
   return { name, media, documents };
 }
 
+export function auditSavedExam(input, availableMediaPaths = new Set()) {
+  let exam;
+  try {
+    exam = normalizeExam(input);
+  } catch (error) {
+    return {
+      valid: false,
+      title: typeof input?.title === 'string' ? input.title.normalize('NFC').replace(/\s+/gu, ' ').trim() : null,
+      questionCount: 0,
+      listeningTotal: 0,
+      listeningMissing: 0,
+      missingMediaCount: 0,
+      missingImageFiles: 0,
+      missingAnswers: 0,
+      issues: [error.message || 'Tệp review.json không hợp lệ.'],
+      needsRepair: true,
+    };
+  }
+
+  const mediaSet = availableMediaPaths instanceof Set ? availableMediaPaths : new Set(availableMediaPaths);
+  const mediaStub = new Map([...mediaSet].map((path) => [path, { size: 1 }]));
+  const referenced = [...attachedPaths(exam)];
+  const missingMediaFiles = referenced.filter((path) => !mediaSet.has(path));
+  const missingImageFiles = missingMediaFiles.filter((path) => !path.startsWith('media/audio-')).length;
+  const missingAudioFiles = missingMediaFiles.length - missingImageFiles;
+  const { total: listeningTotal, missing: listeningMissing } = listeningAvailability(exam, mediaStub);
+  const missingAnswers = exam.questions.filter((q) => q.blanks.every((b) => !b.answer)).length;
+  const questionCount = exam.questions.length;
+
+  const issues = [];
+  if (exam.format === 'toeic' && questionCount < 200) issues.push(`chỉ có ${questionCount}/200 câu`);
+  if (listeningMissing > 0) issues.push(`thiếu ${listeningMissing}/${listeningTotal} audio`);
+  else if (missingAudioFiles > 0) issues.push(`thiếu ${missingAudioFiles} tệp audio`);
+  if (missingImageFiles > 0) issues.push(`thiếu ${missingImageFiles} tệp ảnh`);
+  if (missingAnswers > 0) issues.push(`thiếu đáp án ${missingAnswers} câu`);
+
+  const needsRepair = listeningMissing > 0 || missingMediaFiles.length > 0 || (exam.format === 'toeic' && questionCount < 200);
+  return {
+    valid: true,
+    title: exam.title,
+    questionCount,
+    listeningTotal,
+    listeningMissing,
+    missingMediaCount: missingMediaFiles.length,
+    missingImageFiles,
+    missingAnswers,
+    issues,
+    needsRepair,
+  };
+}
+
 export async function saveExamFolder(parent, input, bundle, locks = globalThis.navigator?.locks) {
   const folder = prepareExamFolder(input, bundle);
   const save = () => writeNewFolder(parent, folder);
   if (locks) await locks.request('english-exam-folder-write', save);
   else await save();
+  return folder.name;
+}
+
+export async function replaceExamFolder(parent, input, bundle, existingName = null, locks = globalThis.navigator?.locks) {
+  const folder = prepareExamFolder(input, bundle);
+  const replace = async () => {
+    const targetName = existingName || folder.name;
+    let matchedKey = null;
+    for await (const key of parent.keys()) {
+      if (key.normalize('NFC').toLowerCase() === targetName.normalize('NFC').toLowerCase()) {
+        matchedKey = key;
+        break;
+      }
+    }
+    if (matchedKey) await parent.removeEntry(matchedKey, { recursive: true });
+    await writeNewFolder(parent, folder);
+  };
+  if (locks) await locks.request('english-exam-folder-write', replace);
+  else await replace();
   return folder.name;
 }

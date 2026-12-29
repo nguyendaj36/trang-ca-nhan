@@ -1,5 +1,5 @@
 import { listeningAvailability, normalizeExam } from './exam.mjs';
-import { examFolderName, saveExamFolder } from './exam-storage.mjs';
+import { auditSavedExam, examFolderName, replaceExamFolder, saveExamFolder } from './exam-storage.mjs';
 import { prepareChromeToeicReview, readChromeReview, scanChromeToeicCatalog } from './chrome-review.mjs';
 
 const STORAGE_KEYS = {
@@ -7,7 +7,12 @@ const STORAGE_KEYS = {
   code: 'toeic-batch-student-code',
   wait: 'toeic-batch-wait-seconds',
   reuse: 'toeic-batch-reuse-completed',
+  issues: 'toeic-batch-last-issues',
 };
+
+const IDB_NAME = 'toeic-batch-db';
+const IDB_STORE = 'handles';
+const IDB_DIR_KEY = 'destination-folder';
 
 function normalizeKey(value) {
   return typeof value === 'string'
@@ -30,6 +35,71 @@ export function formatBatchExamName(raw) {
 
 export function isDuplicateSaveError(error) {
   return Boolean(error && typeof error.message === 'string' && /đã có tệp hoặc thư mục mang tên này|đã có dữ liệu/iu.test(error.message));
+}
+
+function openHandleDb() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(IDB_STORE)) req.result.createObjectStore(IDB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function loadSavedDirHandle() {
+  const db = await openHandleDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(IDB_DIR_KEY);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => resolve(null);
+      tx.oncomplete = () => db.close();
+    } catch {
+      db.close();
+      resolve(null);
+    }
+  });
+}
+
+async function persistDirHandle(handle) {
+  const db = await openHandleDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(handle, IDB_DIR_KEY);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); resolve(); };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+function loadSavedIssues() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.issues);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSavedIssues(map) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.issues, JSON.stringify(map));
+  } catch {}
 }
 
 function playCompletionChime(hasErrors = false) {
@@ -110,59 +180,105 @@ async function readNdjsonResult(response, onProgress, interrupted) {
   throw new Error(interrupted);
 }
 
-export async function inspectDirectoryHandle(dirHandle) {
+function buildDiskStateFromFolders(parent, folders, occupiedNames) {
   const byFolder = new Map();
   const byTitle = new Map();
-  const occupiedNames = new Set();
   let savedCount = 0;
+  let incompleteCount = 0;
+
+  for (const folder of folders) {
+    byFolder.set(folder.normalizedName, folder);
+    if (folder.hasReviewJson && folder.title) {
+      const titleKey = normalizeKey(folder.title);
+      if (!byTitle.has(titleKey)) byTitle.set(titleKey, folder);
+    }
+    if (folder.hasReviewJson && !folder.audit?.needsRepair) savedCount++;
+    else incompleteCount++;
+  }
+
+  return {
+    parent,
+    folders,
+    byFolder,
+    byTitle,
+    occupiedNames: new Set(occupiedNames ?? []),
+    savedCount,
+    incompleteCount,
+  };
+}
+
+export async function inspectDirectoryHandle(dirHandle) {
+  const folders = [];
+  const occupiedNames = [];
 
   for await (const [name, handle] of dirHandle.entries()) {
     if (name.startsWith('.')) continue;
     const normalizedName = normalizeKey(name);
-    occupiedNames.add(normalizedName);
+    occupiedNames.push(normalizedName);
     if (handle.kind !== 'directory') continue;
+
     let hasReviewJson = false;
     let title = null;
+    let audit = null;
     try {
       const fileHandle = await handle.getFileHandle('review.json');
       const file = await fileHandle.getFile();
       const parsed = JSON.parse(await file.text());
-      hasReviewJson = Boolean(parsed && Array.isArray(parsed.questions) && parsed.questions.length > 0);
-      if (typeof parsed?.title === 'string') title = parsed.title.normalize('NFC').replace(/\s+/gu, ' ').trim();
+      const mediaPaths = new Set();
+      try {
+        const mediaDir = await handle.getDirectoryHandle('media');
+        for await (const [mediaName, mediaHandle] of mediaDir.entries()) {
+          if (mediaHandle.kind === 'file') mediaPaths.add(`media/${mediaName}`);
+        }
+      } catch {
+        // Exam folder may not have a media subfolder.
+      }
+      audit = auditSavedExam(parsed, mediaPaths);
+      hasReviewJson = audit.valid;
+      title = audit.title;
     } catch {
       hasReviewJson = false;
+      audit = {
+        valid: false, title: null, questionCount: 0, listeningTotal: 0, listeningMissing: 0,
+        missingMediaCount: 0, missingImageFiles: 0, missingAnswers: 0,
+        issues: ['Thiếu hoặc hỏng tệp review.json'], needsRepair: true,
+      };
     }
-    const entry = { name, normalizedName, hasReviewJson, title };
-    byFolder.set(normalizedName, entry);
-    if (hasReviewJson) {
-      savedCount++;
-      if (title) {
-        const titleKey = normalizeKey(title);
-        if (!byTitle.has(titleKey)) byTitle.set(titleKey, entry);
-      }
-    }
+
+    folders.push({ name, normalizedName, hasReviewJson, title, audit });
   }
 
-  return { parent: dirHandle.name, byFolder, byTitle, occupiedNames, savedCount };
+  folders.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }));
+  return buildDiskStateFromFolders(dirHandle.name, folders, occupiedNames);
 }
 
 export function matchExamDiskState(examName, diskState) {
-  if (!diskState) return { disk: 'unknown', detail: '' };
+  if (!diskState) return { disk: 'unknown', detail: '', folderName: null, audit: null };
   const key = normalizeKey(examName);
-  const byFolder = diskState.byFolder.get(key);
-  if (byFolder) {
-    return byFolder.hasReviewJson
-      ? { disk: 'saved', detail: `Đã có trong thư mục "${byFolder.name}"` }
-      : { disk: 'conflict', detail: `Đã có thư mục "${byFolder.name}" nhưng thiếu review.json` };
-  }
-  const byTitle = diskState.byTitle.get(key);
-  if (byTitle) {
-    return { disk: 'saved', detail: `Đã có trong thư mục "${byTitle.name}"` };
+  const folder = diskState.byFolder.get(key) ?? diskState.byTitle.get(key) ?? null;
+  if (folder) {
+    const audit = folder.audit ?? null;
+    if (!folder.hasReviewJson || audit?.needsRepair) {
+      const reason = audit?.issues?.length ? audit.issues.join(', ') : 'thiếu tệp review.json';
+      return {
+        disk: 'incomplete',
+        detail: `Cần cập nhật (${reason})`,
+        folderName: folder.name,
+        audit,
+      };
+    }
+    const extra = audit?.issues?.length ? ` · ${audit.issues.join(', ')}` : '';
+    return {
+      disk: 'saved',
+      detail: `Đã đủ (${audit?.questionCount ?? 200} câu${extra})`,
+      folderName: folder.name,
+      audit,
+    };
   }
   if (diskState.occupiedNames.has(key)) {
-    return { disk: 'conflict', detail: 'Đã có tệp trùng tên trong thư mục đích' };
+    return { disk: 'conflict', detail: 'Đã có tệp trùng tên trong thư mục đích', folderName: null, audit: null };
   }
-  return { disk: 'missing', detail: '' };
+  return { disk: 'missing', detail: '', folderName: null, audit: null };
 }
 
 export function createBatchToeic({ onDownloadExtension } = {}) {
@@ -195,6 +311,10 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
   const progressBar = document.querySelector('#batch-progress-bar');
   const currentStep = document.querySelector('#batch-current-step');
   const runFeedback = document.querySelector('#batch-run-feedback');
+  const issuesBox = document.querySelector('#batch-issues-box');
+  const issuesTitle = document.querySelector('#batch-issues-title');
+  const issuesList = document.querySelector('#batch-issues-list');
+  const clearIssuesBtn = document.querySelector('#batch-clear-issues');
   const listEl = document.querySelector('#batch-list');
   const doneDialog = document.querySelector('#batch-done-dialog');
   const doneTitle = document.querySelector('#batch-done-title');
@@ -208,6 +328,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
   let activeCategory = 'ALL';
   let diskState = null;
   let selectedDirHandle = null;
+  let lastIssues = loadSavedIssues();
   let scanning = false;
   let running = false;
   let runController = null;
@@ -268,23 +389,39 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
     runFeedback.classList.toggle('error', error);
   }
 
-  async function ensureDirectoryWritePermission(handle) {
-    if (typeof handle.queryPermission === 'function') {
-      let permission = await handle.queryPermission({ mode: 'readwrite' });
-      if (permission !== 'granted' && typeof handle.requestPermission === 'function') {
-        permission = await handle.requestPermission({ mode: 'readwrite' });
-      }
-      if (permission !== 'granted') {
-        throw new Error('Trình duyệt chưa được cấp quyền ghi vào thư mục đã chọn. Hãy bấm "Chọn thư mục…" và cho phép chỉnh sửa.');
-      }
-    }
+  function recordIssue(name, state, message, reviewUrl = null) {
+    const key = normalizeKey(name);
+    if (!key) return;
+    lastIssues[key] = { name, state, message, reviewUrl, at: Date.now() };
+    saveSavedIssues(lastIssues);
   }
 
-  async function inspectDestination() {
+  function clearIssue(name) {
+    const key = normalizeKey(name);
+    if (!key || !(key in lastIssues)) return;
+    delete lastIssues[key];
+    saveSavedIssues(lastIssues);
+  }
+
+  async function ensureDirectoryWritePermission(handle, { request = true } = {}) {
+    if (typeof handle.queryPermission !== 'function') return true;
+    let permission = await handle.queryPermission({ mode: 'readwrite' });
+    if (permission !== 'granted' && request && typeof handle.requestPermission === 'function') {
+      permission = await handle.requestPermission({ mode: 'readwrite' });
+    }
+    return permission === 'granted';
+  }
+
+  async function inspectDestination({ requestPermission = true } = {}) {
     if (hosted) {
       if (!selectedDirHandle) {
         diskState = null;
         return null;
+      }
+      const granted = await ensureDirectoryWritePermission(selectedDirHandle, { request: requestPermission });
+      if (!granted) {
+        diskState = null;
+        throw new Error(`Trình duyệt cần bạn cấp lại quyền đọc/ghi cho thư mục "${selectedDirHandle.name}". Hãy bấm "Kiểm tra lại thư mục" hoặc "Chọn thư mục…".`);
       }
       diskState = await inspectDirectoryHandle(selectedDirHandle);
       parentInput.value = selectedDirHandle.name;
@@ -304,23 +441,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
     if (!response.ok) throw new Error(data.error || 'Không kiểm tra được thư mục đã chọn.');
     parentInput.value = data.parent;
     persistPrefs();
-
-    const byFolder = new Map();
-    const byTitle = new Map();
-    for (const folder of data.folders ?? []) {
-      byFolder.set(folder.normalizedName, folder);
-      if (folder.hasReviewJson && folder.title) {
-        const titleKey = normalizeKey(folder.title);
-        if (!byTitle.has(titleKey)) byTitle.set(titleKey, folder);
-      }
-    }
-    diskState = {
-      parent: data.parent,
-      byFolder,
-      byTitle,
-      occupiedNames: new Set(data.occupiedNames ?? []),
-      savedCount: (data.folders ?? []).filter((f) => f.hasReviewJson).length,
-    };
+    diskState = buildDiskStateFromFolders(data.parent, data.folders ?? [], data.occupiedNames ?? []);
     return diskState;
   }
 
@@ -328,34 +449,148 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
     for (const item of items) {
       const matched = matchExamDiskState(item.name, diskState);
       item.disk = matched.disk;
-      if (item.runState === 'idle' || item.runState === 'saved') {
-        if (matched.disk === 'saved') {
-          item.runState = 'saved';
-          item.message = matched.detail || 'Đã có trên máy';
-          if (autoSelectMissing) item.selected = false;
-        } else if (matched.disk === 'conflict') {
-          item.runState = 'conflict';
+      item.folderName = matched.folderName;
+      item.audit = matched.audit;
+
+      const remembered = lastIssues[normalizeKey(item.name)] ?? null;
+      if (remembered?.reviewUrl && !item.reviewUrl) item.reviewUrl = remembered.reviewUrl;
+
+      if (matched.disk === 'saved') {
+        if (!matched.audit?.issues?.length) clearIssue(item.name);
+        if (item.runState !== 'done' && item.runState !== 'warning') {
+          item.runState = matched.audit?.missingAnswers ? 'warning' : 'saved';
           item.message = matched.detail;
-          if (autoSelectMissing) item.selected = false;
-        } else {
-          item.runState = 'idle';
-          item.message = item.completedSessionId ? 'Chưa tải · có thể dùng lại lượt thi cũ' : 'Chưa tải';
-          if (autoSelectMissing) item.selected = true;
         }
-      } else if (item.runState === 'conflict' && matched.disk === 'missing') {
-        item.runState = 'idle';
-        item.message = 'Chưa tải';
+        if (autoSelectMissing) item.selected = false;
+      } else if (matched.disk === 'incomplete') {
+        if (item.runState !== 'running' && item.runState !== 'queued' && item.runState !== 'error') {
+          item.runState = 'incomplete';
+          item.message = matched.detail;
+        }
+        if (autoSelectMissing) item.selected = true;
+      } else if (matched.disk === 'conflict') {
+        item.runState = 'conflict';
+        item.message = matched.detail;
+        if (autoSelectMissing) item.selected = false;
+      } else {
+        if (item.runState !== 'running' && item.runState !== 'queued') {
+          if (remembered?.state === 'error') {
+            item.runState = 'error';
+            item.message = `Lỗi lần trước: ${remembered.message}`;
+          } else {
+            item.runState = 'idle';
+            item.message = item.completedSessionId ? 'Chưa tải · có thể dùng lại lượt thi cũ' : 'Chưa tải';
+          }
+        }
         if (autoSelectMissing) item.selected = true;
       }
     }
   }
 
+  function isCompleteItem(item) {
+    return item.disk === 'saved' && (item.runState === 'saved' || item.runState === 'done') && !item.audit?.needsRepair;
+  }
+
   function visibleItems() {
     return items.filter((item) => {
       if (activeCategory !== 'ALL' && item.categoryName !== activeCategory) return false;
-      if (onlyMissingCheckbox.checked && (item.disk === 'saved' || item.runState === 'done' || item.runState === 'warning')) return false;
+      if (onlyMissingCheckbox.checked && isCompleteItem(item)) return false;
       return true;
     });
+  }
+
+  function renderIssuesSummary() {
+    if (!issuesBox || !issuesList || !issuesTitle) return;
+    const entries = [];
+
+    if (items.length) {
+      for (const item of items) {
+        if (item.runState === 'error') {
+          entries.push({ name: item.name, kind: 'error', label: 'Lỗi', detail: item.message, reviewUrl: item.reviewUrl });
+        } else if (item.disk === 'incomplete' || item.runState === 'incomplete') {
+          entries.push({ name: item.name, kind: 'warning', label: 'Thiếu file', detail: item.message, reviewUrl: item.reviewUrl });
+        } else if (item.runState === 'warning') {
+          entries.push({ name: item.name, kind: 'warning', label: 'Lưu ý', detail: item.message, reviewUrl: item.reviewUrl });
+        }
+      }
+    } else {
+      // Even before scanning the online catalog, report any incomplete folders discovered on disk
+      // and any errors remembered from the previous run.
+      const seen = new Set();
+      if (diskState?.folders) {
+        for (const folder of diskState.folders) {
+          if (!folder.hasReviewJson || folder.audit?.needsRepair || folder.audit?.missingAnswers) {
+            const key = normalizeKey(folder.title || folder.name);
+            seen.add(key);
+            const reason = folder.audit?.issues?.join(', ') || 'thiếu review.json';
+            entries.push({
+              name: folder.name,
+              kind: folder.audit?.needsRepair || !folder.hasReviewJson ? 'warning' : 'note',
+              label: folder.audit?.needsRepair || !folder.hasReviewJson ? 'Thiếu file' : 'Lưu ý',
+              detail: reason,
+              reviewUrl: lastIssues[key]?.reviewUrl ?? null,
+            });
+          }
+        }
+      }
+      for (const [key, saved] of Object.entries(lastIssues)) {
+        if (seen.has(key)) continue;
+        if (diskState && matchExamDiskState(saved.name, diskState).disk === 'saved') {
+          clearIssue(saved.name);
+          continue;
+        }
+        entries.push({
+          name: saved.name,
+          kind: saved.state === 'error' ? 'error' : 'warning',
+          label: saved.state === 'error' ? 'Lỗi lần trước' : 'Lưu ý',
+          detail: saved.message,
+          reviewUrl: saved.reviewUrl ?? null,
+        });
+      }
+    }
+
+    if (!entries.length) {
+      issuesBox.hidden = true;
+      return;
+    }
+
+    issuesBox.hidden = false;
+    const errorCount = entries.filter((e) => e.kind === 'error').length;
+    const warnCount = entries.length - errorCount;
+    const parts = [];
+    if (errorCount) parts.push(`${errorCount} lỗi`);
+    if (warnCount) parts.push(`${warnCount} đề thiếu file / cần lưu ý`);
+    issuesTitle.textContent = `Cần chú ý (${parts.join(' · ')})`;
+
+    issuesList.replaceChildren();
+    for (const entry of entries) {
+      const li = document.createElement('li');
+      li.className = 'batch-issue-row';
+
+      const badge = document.createElement('span');
+      badge.className = 'batch-badge';
+      badge.dataset.state = entry.kind === 'error' ? 'error' : 'warning';
+      badge.textContent = entry.label;
+
+      const text = document.createElement('span');
+      text.className = 'batch-issue-text';
+      const strong = document.createElement('strong');
+      strong.textContent = entry.name;
+      text.append(strong, ` — ${entry.detail}`);
+
+      li.append(badge, text);
+      if (entry.reviewUrl) {
+        const link = document.createElement('a');
+        link.href = entry.reviewUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'batch-review-link';
+        link.textContent = 'Mở giải thích';
+        li.append(link);
+      }
+      issuesList.append(li);
+    }
+    if (clearIssuesBtn) clearIssuesBtn.hidden = Object.keys(lastIssues).length === 0;
   }
 
   function syncControls() {
@@ -372,11 +607,12 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
 
     const selected = items.filter((item) => item.selected);
     const failed = items.filter((item) => item.runState === 'error');
-    const saved = items.filter((item) => item.disk === 'saved' || item.runState === 'done' || item.runState === 'warning');
-    const missing = items.length - saved.length;
+    const complete = items.filter((item) => isCompleteItem(item));
+    const incomplete = items.filter((item) => item.disk === 'incomplete' || item.runState === 'incomplete');
+    const missing = items.filter((item) => item.disk === 'missing' || item.disk === 'unknown');
 
     startBtn.disabled = busy || !selected.length || (hosted && !canPickDirectory);
-    startBtn.textContent = selected.length ? `Bắt đầu tải (${selected.length} đề)` : 'Bắt đầu tải';
+    startBtn.textContent = selected.length ? `Bắt đầu tải / cập nhật (${selected.length} đề)` : 'Bắt đầu tải';
     stopBtn.disabled = !running;
     retryFailedBtn.hidden = failed.length === 0;
     retryFailedBtn.disabled = busy;
@@ -386,11 +622,23 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
     clearSelectionBtn.disabled = busy || !items.length;
 
     if (!items.length) {
-      summary.textContent = 'Bấm "Quét danh sách đề" để lấy toàn bộ đề từ study.thaylongtoeic.com.';
+      if (diskState) {
+        const incNote = diskState.incompleteCount ? ` · ${diskState.incompleteCount} đề thiếu file cần cập nhật` : '';
+        summary.textContent = `Thư mục "${diskState.parent}": ${diskState.savedCount} đề đầy đủ${incNote}. Bấm "Quét danh sách đề" để đối chiếu đủ 55 đề.`;
+      } else {
+        summary.textContent = 'Chọn thư mục lưu đề rồi bấm "Quét danh sách đề" để tự động phát hiện đề chưa tải và đề bị thiếu file.';
+      }
+    } else if (!diskState) {
+      const userSuffix = activeUser ? ` · Tài khoản: ${activeUser}` : '';
+      summary.textContent = `Tổng ${items.length} đề · Chưa chọn thư mục để đối chiếu (hãy bấm "Chọn thư mục…") · Đã chọn ${selected.length}${userSuffix}`;
     } else {
       const userSuffix = activeUser ? ` · Tài khoản: ${activeUser}` : '';
-      summary.textContent = `Tổng ${items.length} đề · Đã có ${saved.length} · Chưa tải ${missing} · Đã chọn ${selected.length}${userSuffix}`;
+      const incPart = incomplete.length ? ` · Thiếu file ${incomplete.length}` : '';
+      const errPart = failed.length ? ` · Lỗi ${failed.length}` : '';
+      summary.textContent = `Tổng ${items.length} đề · Đủ ${complete.length}${incPart} · Chưa tải ${missing.length}${errPart} · Đã chọn ${selected.length}${userSuffix}`;
     }
+
+    renderIssuesSummary();
   }
 
   function renderCategories() {
@@ -407,14 +655,14 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
     for (const name of allNames) {
       const subset = name === 'ALL' ? items : items.filter((i) => i.categoryName === name);
       if (name !== 'ALL' && !subset.length) continue;
-      const missingCount = subset.filter((i) => i.disk !== 'saved' && i.runState !== 'done' && i.runState !== 'warning').length;
+      const needCount = subset.filter((i) => !isCompleteItem(i)).length;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'batch-chip';
       button.setAttribute('aria-pressed', String(activeCategory === name));
       button.textContent = name === 'ALL'
         ? `Tất cả (${subset.length})`
-        : missingCount < subset.length ? `${name} (${missingCount}/${subset.length})` : `${name} (${subset.length})`;
+        : diskState ? `${name} (còn ${needCount}/${subset.length})` : `${name} (${subset.length})`;
       button.addEventListener('click', () => {
         activeCategory = name;
         renderCategories();
@@ -426,7 +674,8 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
 
   function badgeInfo(item) {
     switch (item.runState) {
-      case 'saved': return { label: 'Đã có', state: 'saved' };
+      case 'saved': return { label: 'Đã đủ', state: 'saved' };
+      case 'incomplete': return { label: 'Thiếu file', state: 'warning' };
       case 'queued': return { label: 'Đang chờ', state: 'pending' };
       case 'running': return { label: 'Đang lấy', state: 'running' };
       case 'done': return { label: 'Đã lưu', state: 'done' };
@@ -517,7 +766,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
       const empty = document.createElement('li');
       empty.className = 'batch-empty';
       empty.textContent = onlyMissingCheckbox.checked
-        ? 'Không còn đề chưa tải nào trong mục đang lọc.'
+        ? 'Tất cả đề trong mục đang lọc đều đã đầy đủ!'
         : 'Không có đề nào trong mục đang lọc.';
       listEl.append(empty);
       syncControls();
@@ -533,16 +782,19 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
     syncControls();
   }
 
-  async function saveExamDirect(name, parent, bundle, signal) {
+  async function saveExamDirect(name, parent, bundle, signal, { replace = false, existingName = null } = {}) {
     if (hosted) {
       if (!selectedDirHandle) throw new Error('Chưa chọn thư mục lưu đề.');
-      const folder = await saveExamFolder(selectedDirHandle, name, bundle);
+      const folder = replace
+        ? await replaceExamFolder(selectedDirHandle, name, bundle, existingName)
+        : await saveExamFolder(selectedDirHandle, name, bundle);
       return `${selectedDirHandle.name} / ${folder}`;
     }
     const folderName = examFolderName(name);
     const data = new FormData();
     data.set('name', folderName);
     data.set('parent', parent);
+    if (replace) data.set('replace', '1');
     data.set('exam', JSON.stringify(bundle.exam));
     for (const [path, file] of bundle.media) data.append(path, file);
     const response = await fetch('/api/save-exam', { method: 'POST', body: data, signal });
@@ -560,7 +812,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
     try {
       let diskWarning = '';
       try {
-        await inspectDestination();
+        await inspectDestination({ requestPermission: true });
       } catch (error) {
         diskState = null;
         diskWarning = ` (${error.message})`;
@@ -579,6 +831,8 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
           name: formatBatchExamName(exam.name) || exam.id,
           reviewUrl: prev?.reviewUrl ?? null,
           disk: 'unknown',
+          folderName: null,
+          audit: null,
           runState: 'idle',
           message: '',
           selected: true,
@@ -596,11 +850,12 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
       renderCategories();
       renderList();
 
-      const missingCount = items.filter((item) => item.disk !== 'saved').length;
-      const savedCount = items.length - missingCount;
+      const completeCount = items.filter((item) => isCompleteItem(item)).length;
+      const incompleteCount = items.filter((item) => item.disk === 'incomplete').length;
+      const missingCount = items.filter((item) => item.disk === 'missing').length;
       const folderNote = diskState
-        ? ` Đã đối chiếu thư mục: ${savedCount} đề đã có, còn ${missingCount} đề chưa tải.`
-        : ` Hãy chọn thư mục lưu đề để tự động bỏ qua các đề đã có.${diskWarning}`;
+        ? ` Đã soi thư mục "${diskState.parent}": ${completeCount} đề đủ, ${incompleteCount} đề thiếu file, ${missingCount} đề chưa tải.`
+        : ` Hãy bấm "Chọn thư mục…" để tự động phát hiện các đề đã có hoặc bị thiếu file.${diskWarning}`;
       setScanFeedback(`Đã quét xong ${items.length} đề.${folderNote}`);
     } catch (error) {
       setScanFeedback(error.message || 'Không quét được danh sách đề.', { error: true });
@@ -616,21 +871,26 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
       setScanFeedback('Hãy chọn thư mục lưu đề trước.', { error: true });
       return;
     }
-    setScanFeedback('Đang kiểm tra thư mục lưu đề…', { loading: true });
+    setScanFeedback('Đang soi toàn bộ tệp review.json và media trong thư mục…', { loading: true });
     try {
-      await inspectDestination();
+      await inspectDestination({ requestPermission: true });
       if (items.length) {
         applyDiskState({ autoSelectMissing: true });
         renderCategories();
         renderList();
-        const savedCount = items.filter((item) => item.disk === 'saved').length;
-        setScanFeedback(`Đã cập nhật theo thư mục "${diskState.parent}": ${savedCount} đề đã có, ${items.length - savedCount} đề chưa tải.`);
+        const completeCount = items.filter((item) => isCompleteItem(item)).length;
+        const incompleteCount = items.filter((item) => item.disk === 'incomplete').length;
+        const missingCount = items.filter((item) => item.disk === 'missing').length;
+        setScanFeedback(`Đã kiểm tra thư mục "${diskState.parent}": ${completeCount} đề đủ, ${incompleteCount} đề thiếu file (đã tự tích để cập nhật), ${missingCount} đề chưa tải.`);
       } else {
-        setScanFeedback(`Thư mục "${diskState.parent}" hợp lệ (tìm thấy ${diskState.savedCount} đề đã lưu). Bấm "Quét danh sách đề" để tiếp tục.`);
+        const incMsg = diskState.incompleteCount ? `, phát hiện ${diskState.incompleteCount} đề bị thiếu file` : '';
+        setScanFeedback(`Thư mục "${diskState.parent}": ${diskState.savedCount} đề đầy đủ${incMsg}. Bấm "Quét danh sách đề" để tải hoặc cập nhật.`);
+        syncControls();
       }
     } catch (error) {
       diskState = null;
       setScanFeedback(error.message, { error: true });
+      syncControls();
     }
   }
 
@@ -645,14 +905,14 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
         try {
           selectedDirHandle = await window.showDirectoryPicker({ mode: 'readwrite', id: 'english-exam-save' });
           parentInput.value = selectedDirHandle.name;
+          await persistDirHandle(selectedDirHandle);
         } catch (error) {
           setRunFeedback(error.name === 'AbortError' ? 'Đã hủy chọn thư mục lưu đề.' : error.message, { error: error.name !== 'AbortError' });
           return;
         }
       }
       try {
-        await ensureDirectoryWritePermission(selectedDirHandle);
-        await inspectDestination();
+        await inspectDestination({ requestPermission: true });
       } catch (error) {
         setRunFeedback(error.message, { error: true });
         return;
@@ -692,7 +952,6 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
       return;
     }
 
-    // Request browser notification permission on user gesture so completion alerts can pop up.
     try {
       if ('Notification' in window && Notification.permission === 'default') {
         Notification.requestPermission().catch(() => {});
@@ -715,6 +974,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
 
     let completed = 0;
     let savedNow = 0;
+    let repairedNow = 0;
     let skipped = 0;
     let warningsCount = 0;
     let failedCount = 0;
@@ -722,7 +982,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
 
     const updateProgress = (index, item, stepText) => {
       progressBar.value = index;
-      progressText.textContent = `Tiến độ: ${index}/${queue.length} đề (Đã lưu: ${savedNow} · Bỏ qua: ${skipped} · Lỗi: ${failedCount})`;
+      progressText.textContent = `Tiến độ: ${index}/${queue.length} đề (Mới: ${savedNow} · Cập nhật: ${repairedNow} · Bỏ qua: ${skipped} · Lỗi: ${failedCount})`;
       currentStep.textContent = item ? `[${Math.min(index + 1, queue.length)}/${queue.length}] ${item.name} — ${stepText}` : stepText;
       document.title = `(${index}/${queue.length}) Đang tải đề TOEIC…`;
     };
@@ -732,24 +992,29 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
         if (signal.aborted) break;
         const item = queue[index];
 
-        // Re-check disk before downloading: skip any existing/duplicate name and move to the next exam.
         const freshDisk = matchExamDiskState(item.name, diskState);
+        const isRepair = freshDisk.disk === 'incomplete';
+
+        // Skip already-complete exams and non-directory filename conflicts.
         if (freshDisk.disk === 'saved' || freshDisk.disk === 'conflict') {
           item.disk = freshDisk.disk;
+          item.folderName = freshDisk.folderName;
+          item.audit = freshDisk.audit;
           item.selected = false;
           item.runState = freshDisk.disk === 'saved' ? 'saved' : 'conflict';
           item.message = freshDisk.disk === 'saved'
-            ? 'Đã có trên máy (bỏ qua)'
-            : 'Đã có thư mục/tệp trùng tên (bỏ qua)';
+            ? 'Đã có đủ trên máy (bỏ qua)'
+            : 'Đã có tệp trùng tên (bỏ qua)';
+          if (freshDisk.disk === 'saved' && !freshDisk.audit?.issues?.length) clearIssue(item.name);
           skipped++;
           completed++;
           updateItemRow(item);
-          updateProgress(completed, item, 'Bỏ qua do trùng tên, chuyển sang đề tiếp theo');
+          updateProgress(completed, item, 'Bỏ qua vì đã đủ, chuyển sang đề tiếp theo');
           continue;
         }
 
         item.runState = 'running';
-        item.message = 'Đang chuẩn bị…';
+        item.message = isRepair ? 'Đang tải lại để bổ sung tệp còn thiếu…' : 'Đang chuẩn bị…';
         updateItemRow(item);
         updateProgress(completed, item, item.message);
 
@@ -760,7 +1025,6 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
         };
 
         try {
-          // 1. Create / submit session (or reuse existing completed session) to obtain the review URL.
           let reviewUrl = item.reviewUrl;
           if (!reviewUrl) {
             const prepared = await prepareChromeToeicReview({
@@ -777,7 +1041,6 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
             updateItemRow(item);
           }
 
-          // 2. Capture all Parts, images, and audio using the existing review reader.
           setStep('Đang mở trang giải thích chi tiết và đọc đề…');
           const page = await readChromeReview(reviewUrl, setStep, signal);
           const exam = normalizeExam({ ...page.exam, title: item.name });
@@ -787,17 +1050,8 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
 
           const listening = listeningAvailability(exam, media);
           if (listening.total > 0 && listening.missing === listening.total) {
-            throw new Error(`Chưa lấy được tệp âm thanh nào (0/${listening.total}). Chưa lưu để bạn thử lại.`);
+            throw new Error(`Chưa lấy được tệp âm thanh nào (0/${listening.total}). Chưa lưu để giữ an toàn dữ liệu.`);
           }
-
-          // 3. Save directly into the destination folder on disk.
-          setStep('Đang lưu đề vào thư mục…');
-          await saveExamDirect(item.name, diskState.parent, { exam, media }, signal);
-
-          // Update in-memory disk state so duplicate runs know it's saved.
-          const key = normalizeKey(item.name);
-          diskState.byFolder.set(key, { name: item.name, normalizedName: key, hasReviewJson: true, title: item.name });
-          diskState.occupiedNames.add(key);
 
           const missingAnswers = exam.questions.filter((q) => q.blanks.every((b) => !b.answer)).length;
           const notes = [];
@@ -805,25 +1059,77 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
           if (listening.missing) notes.push(`thiếu ${listening.missing}/${listening.total} audio`);
           if (missingAnswers) notes.push(`thiếu đáp án ${missingAnswers} câu`);
 
-          item.disk = 'saved';
+          const newAudit = auditSavedExam(exam, new Set(media.keys()));
+
+          // Safety guard when repairing an existing incomplete folder: never replace with a worse copy.
+          if (isRepair && freshDisk.audit?.valid) {
+            const oldAudit = freshDisk.audit;
+            if (listening.missing > oldAudit.listeningMissing) {
+              throw new Error(`Bản tải mới thiếu nhiều audio hơn bản trên máy (${listening.missing}/${listening.total} so với ${oldAudit.listeningMissing}/${oldAudit.listeningTotal}). Đã giữ nguyên bản cũ.`);
+            }
+            const noImprovement = oldAudit.missingMediaCount === 0
+              && oldAudit.questionCount >= exam.questions.length
+              && listening.missing === oldAudit.listeningMissing
+              && page.missingImages >= oldAudit.missingImageFiles
+              && missingAnswers >= oldAudit.missingAnswers;
+            if (noImprovement && notes.length) {
+              item.disk = 'incomplete';
+              item.audit = oldAudit;
+              item.selected = false;
+              item.runState = 'warning';
+              item.message = `Trang nguồn cũng ${notes.join(', ')} (đã giữ nguyên bản trên máy)`;
+              recordIssue(item.name, 'warning', item.message, item.reviewUrl);
+              warningsCount++;
+              completed++;
+              updateItemRow(item);
+              updateProgress(completed, item, item.message);
+              continue;
+            }
+          }
+
+          setStep(isRepair ? 'Đang cập nhật thay thế thư mục đề…' : 'Đang lưu đề vào thư mục…');
+          await saveExamDirect(item.name, diskState.parent, { exam, media }, signal, {
+            replace: isRepair,
+            existingName: freshDisk.folderName,
+          });
+
+          const key = normalizeKey(item.name);
+          const updatedFolder = {
+            name: item.name,
+            normalizedName: key,
+            hasReviewJson: newAudit.valid,
+            title: item.name,
+            audit: newAudit,
+          };
+          diskState.byFolder.set(key, updatedFolder);
+          diskState.byTitle.set(key, updatedFolder);
+          diskState.occupiedNames.add(key);
+
+          item.disk = newAudit.needsRepair ? 'incomplete' : 'saved';
+          item.folderName = item.name;
+          item.audit = newAudit;
           item.selected = false;
+
           if (notes.length) {
             item.runState = 'warning';
-            item.message = `Đã lưu (${exam.questions.length} câu · ${notes.join(', ')})`;
+            item.message = `${isRepair ? 'Đã cập nhật' : 'Đã lưu'} (${exam.questions.length} câu · còn ${notes.join(', ')})`;
+            recordIssue(item.name, 'warning', item.message, item.reviewUrl);
             warningsCount++;
           } else {
             item.runState = 'done';
-            item.message = `Đã lưu (${exam.questions.length} câu · ${media.size} tệp media)`;
+            item.message = `${isRepair ? 'Đã cập nhật đủ' : 'Đã lưu'} (${exam.questions.length} câu · ${media.size} tệp media)`;
+            clearIssue(item.name);
           }
-          savedNow++;
+          if (isRepair) repairedNow++;
+          else savedNow++;
         } catch (error) {
           if (error.name === 'AbortError' || signal.aborted) {
-            item.runState = 'idle';
+            item.runState = isRepair ? 'incomplete' : 'idle';
             item.message = 'Đã dừng theo yêu cầu';
             updateItemRow(item);
             break;
           }
-          if (isDuplicateSaveError(error)) {
+          if (!isRepair && isDuplicateSaveError(error)) {
             const key = normalizeKey(item.name);
             diskState?.occupiedNames.add(key);
             item.disk = 'saved';
@@ -838,6 +1144,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
           }
           item.runState = 'error';
           item.message = error.message || 'Không lấy được đề này.';
+          recordIssue(item.name, 'error', item.message, item.reviewUrl);
           failedCount++;
           updateItemRow(item);
           if (error.fatal) {
@@ -852,7 +1159,6 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
         updateItemRow(item);
         updateProgress(completed, item, item.message);
 
-        // Polite short delay between exams.
         if (index + 1 < queue.length && !signal.aborted) {
           try {
             updateProgress(completed, null, 'Chờ 1,5 giây trước khi chuyển sang đề tiếp theo…');
@@ -863,11 +1169,12 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
         }
       }
     } finally {
-      // Reset any untouched queued items back to idle if stopped early.
       for (const item of queue) {
         if (item.runState === 'queued') {
-          item.runState = 'idle';
-          item.message = item.disk === 'saved' ? 'Đã có trên máy' : 'Chưa tải';
+          item.runState = item.disk === 'incomplete' ? 'incomplete' : item.disk === 'saved' ? 'saved' : 'idle';
+          item.message = item.disk === 'incomplete'
+            ? (item.audit?.issues?.length ? `Cần cập nhật (${item.audit.issues.join(', ')})` : 'Thiếu file')
+            : item.disk === 'saved' ? 'Đã đủ trên máy' : 'Chưa tải';
         }
       }
       const wasAborted = signal.aborted;
@@ -876,33 +1183,40 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
       renderCategories();
       renderList();
 
+      const totalWritten = savedNow + repairedNow;
       progressBar.value = completed;
-      progressText.textContent = `Hoàn tất lượt chạy: đã lưu ${savedNow} đề · bỏ qua ${skipped} · lỗi ${failedCount}${warningsCount ? ` · lưu ý ${warningsCount}` : ''}`;
+      progressText.textContent = `Hoàn tất lượt chạy: mới ${savedNow} · cập nhật ${repairedNow} · bỏ qua ${skipped} · lỗi ${failedCount}${warningsCount ? ` · lưu ý ${warningsCount}` : ''}`;
+
       let noticeHeading = 'Đã hoàn thành tải đề TOEIC';
-      let noticeDetail = `Đã lưu ${savedNow} đề mới · bỏ qua ${skipped} đề trùng tên vào thư mục "${parentLabel}".`;
+      let noticeDetail = `Đã lưu mới ${savedNow} đề, cập nhật ${repairedNow} đề thiếu file, bỏ qua ${skipped} đề đã đủ trong "${parentLabel}".`;
       if (stoppedEarlyReason) {
         noticeHeading = 'Đã dừng tải đề TOEIC';
-        noticeDetail = `Đã lưu ${savedNow} đề, bỏ qua ${skipped} đề trước khi dừng vì: ${stoppedEarlyReason}`;
+        noticeDetail = `Đã lưu/cập nhật ${totalWritten} đề trước khi dừng vì: ${stoppedEarlyReason}`;
         currentStep.textContent = `Đã dừng sớm: ${stoppedEarlyReason}`;
         setRunFeedback(`Đã dừng sớm vì lỗi quan trọng: ${stoppedEarlyReason}`, { error: true });
       } else if (wasAborted) {
         noticeHeading = 'Đã dừng theo yêu cầu';
-        noticeDetail = `Đã lưu ${savedNow} đề, bỏ qua ${skipped} đề. Các đề đã lưu vẫn được giữ nguyên trong "${parentLabel}".`;
+        noticeDetail = `Đã lưu mới ${savedNow} đề, cập nhật ${repairedNow} đề. Dữ liệu đã lưu được giữ nguyên trong "${parentLabel}".`;
         currentStep.textContent = 'Đã dừng theo yêu cầu. Bạn có thể bấm "Bắt đầu tải" để tiếp tục phần còn lại.';
         setRunFeedback('Đã dừng tiến trình. Các đề đã lưu vẫn được giữ nguyên trong thư mục.');
       } else if (failedCount > 0) {
         noticeHeading = 'Hoàn tất lượt tải (có đề lỗi)';
-        noticeDetail = `Đã lưu ${savedNow} đề mới · bỏ qua ${skipped} đề trùng tên · ${failedCount} đề lỗi. Bấm "Thử lại đề lỗi" để tải bổ sung.`;
-        currentStep.textContent = `Xong! Có ${failedCount} đề lỗi — bấm "Thử lại đề lỗi" để tải lại riêng các đề đó.`;
-        setRunFeedback(`Đã lưu ${savedNow} đề, còn ${failedCount} đề gặp lỗi.`, { error: true });
+        noticeDetail = `Đã lưu mới ${savedNow} · cập nhật ${repairedNow} · ${failedCount} đề lỗi. Xem bảng "Cần chú ý" bên dưới hoặc bấm "Thử lại đề lỗi".`;
+        currentStep.textContent = `Xong! Có ${failedCount} đề lỗi — xem chi tiết lỗi trong mục Cần chú ý hoặc bấm "Thử lại đề lỗi".`;
+        setRunFeedback(`Hoàn tất: lưu mới ${savedNow}, cập nhật ${repairedNow}, còn ${failedCount} đề lỗi.`, { error: true });
+      } else if (warningsCount > 0) {
+        noticeHeading = 'Hoàn tất (có đề cần lưu ý)';
+        noticeDetail = `Đã lưu mới ${savedNow} · cập nhật ${repairedNow} · ${warningsCount} đề còn thiếu file/đáp án từ trang nguồn (xem mục Cần chú ý).`;
+        currentStep.textContent = `Xong! Đã lưu/cập nhật ${totalWritten} đề, còn ${warningsCount} đề có lưu ý từ trang nguồn.`;
+        setRunFeedback(`Hoàn tất: lưu mới ${savedNow}, cập nhật ${repairedNow}, có ${warningsCount} đề lưu ý.`);
       } else {
-        currentStep.textContent = `Xong! Đã lưu ${savedNow} đề mới${skipped ? `, bỏ qua ${skipped} đề trùng tên` : ''} vào thư mục "${parentLabel}".`;
-        setRunFeedback(`Hoàn thành! Đã lưu ${savedNow} đề vào thư mục "${parentLabel}".`);
+        currentStep.textContent = `Xong! Đã lưu mới ${savedNow} đề${repairedNow ? `, cập nhật đủ ${repairedNow} đề` : ''} vào "${parentLabel}".`;
+        setRunFeedback(`Hoàn thành! Tất cả ${totalWritten} đề đã được lưu đầy đủ vào "${parentLabel}".`);
       }
 
       document.title = wasAborted
         ? baseDocumentTitle
-        : `✓ ${noticeHeading} (${savedNow} đề)`;
+        : `✓ ${noticeHeading} (${totalWritten} đề)`;
 
       if (!wasAborted) {
         playCompletionChime(failedCount > 0 || Boolean(stoppedEarlyReason));
@@ -929,6 +1243,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
       try {
         selectedDirHandle = await window.showDirectoryPicker({ mode: 'readwrite', id: 'english-exam-save' });
         parentInput.value = selectedDirHandle.name;
+        await persistDirHandle(selectedDirHandle);
         await recheckFolder();
       } catch (error) {
         setScanFeedback(error.name === 'AbortError' ? 'Đã hủy chọn thư mục.' : error.message, { error: error.name !== 'AbortError' });
@@ -964,7 +1279,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
       hostedExtBtn.disabled = true;
       try {
         await onDownloadExtension();
-        setScanFeedback('Đã tải tiện ích Chrome mới nhất (bản 1.5.0). Hãy giải nén và nạp/cập nhật tại chrome://extensions rồi tải lại trang.');
+        setScanFeedback('Đã tải tiện ích Chrome mới nhất. Hãy giải nén và nạp/cập nhật tại chrome://extensions rồi tải lại trang.');
       } catch (error) {
         setScanFeedback(error.message, { error: true });
       } finally {
@@ -985,7 +1300,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
   selectMissingBtn.addEventListener('click', () => {
     if (running || scanning) return;
     for (const item of items) {
-      item.selected = item.disk !== 'saved' && item.disk !== 'conflict' && item.runState !== 'done' && item.runState !== 'warning';
+      item.selected = !isCompleteItem(item) && item.disk !== 'conflict';
     }
     renderList();
   });
@@ -993,7 +1308,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
   selectVisibleBtn.addEventListener('click', () => {
     if (running || scanning) return;
     for (const item of visibleItems()) {
-      if (item.disk !== 'saved' && item.disk !== 'conflict') item.selected = true;
+      if (!isCompleteItem(item) && item.disk !== 'conflict') item.selected = true;
     }
     renderList();
   });
@@ -1022,6 +1337,17 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
     runQueue(failed);
   });
 
+  clearIssuesBtn?.addEventListener('click', () => {
+    lastIssues = {};
+    saveSavedIssues(lastIssues);
+    if (items.length) {
+      applyDiskState({ autoSelectMissing: false });
+      renderList();
+    } else {
+      syncControls();
+    }
+  });
+
   doneCloseBtn?.addEventListener('click', () => {
     doneDialog?.close();
     document.title = baseDocumentTitle;
@@ -1033,6 +1359,22 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
     doneDialog?.close();
     retryFailedBtn.click();
   });
+
+  // Restore last selected folder handle on HTTPS if available.
+  if (hosted && canPickDirectory) {
+    loadSavedDirHandle().then(async (handle) => {
+      if (!handle || selectedDirHandle) return;
+      selectedDirHandle = handle;
+      parentInput.value = handle.name;
+      const alreadyGranted = await ensureDirectoryWritePermission(handle, { request: false });
+      if (alreadyGranted) {
+        await recheckFolder();
+      } else {
+        setScanFeedback(`Đã nhớ thư mục "${handle.name}". Bấm "Kiểm tra lại thư mục" (hoặc "Quét danh sách đề") để cấp quyền đọc và kiểm tra tệp thiếu.`);
+        syncControls();
+      }
+    }).catch(() => {});
+  }
 
   syncControls();
   return { isRunning: () => running };
