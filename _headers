@@ -1,0 +1,17 @@
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://sypwyryqsremksphpxlu.supabase.co
+
+# The NFT pages read Sepolia via RPC and fetch metadata from the IPFS gateways.
+/blockchain/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https://sypwyryqsremksphpxlu.supabase.co https://ethereum-sepolia-rpc.publicnode.com https://gateway.pinata.cloud https://ipfs.io https://gateway.ipfs.io https://dweb.link https://*.ipfs.dweb.link
+
+# Pages serves HTML files at extensionless URLs. The TOEIC sample is fetched as text.
+/tool/example
+  Content-Type: text/plain; charset=utf-8
+
+/tool/example.html
+  Content-Type: text/plain; charset=utf-8
