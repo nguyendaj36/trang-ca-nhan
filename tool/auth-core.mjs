@@ -169,8 +169,8 @@ export function mapAuthError(error, lang = getLocalPreferences().language) {
   }
   if (lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('for security purposes, you can only request this after')) {
     return isEn
-      ? 'Too many requests or email rate limit reached. Please wait a moment and try again.'
-      : 'Bạn gửi yêu cầu hơi nhanh hoặc vượt giới hạn gửi email của máy chủ. Hãy chờ một lát rồi thử lại.';
+      ? 'Your request is being processed. Please wait a moment and try again!!'
+      : 'Yêu cầu của bạn đang được xử lý. Hãy chờ một lát rồi thử lại hoặc next!!';
   }
   if (lower.includes('same password') || lower.includes('different from the old password')) {
     return isEn ? 'New password must be different from your current password.' : 'Mật khẩu mới cần khác mật khẩu hiện tại.';

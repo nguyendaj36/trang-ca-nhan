@@ -12,6 +12,7 @@ import {
   validatePasswordStrength,
 } from './auth-core.mjs';
 import { applyAppearanceAndLanguage, t } from './i18n.mjs';
+import { showToast } from './toast.mjs';
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -157,7 +158,10 @@ export function createAuthUi() {
     let currentState = state;
     let pendingVerifyEmail = '';
     let otpSentInDialog = false;
-    let feedback = { text: '', tone: '' };
+
+    const showFeedback = (text, tone = 'success') => {
+      if (text) showToast(text, tone);
+    };
 
     const syncViewFromStatus = (status) => {
       if (status === 'unconfigured') return 'unconfigured';
@@ -223,19 +227,6 @@ export function createAuthUi() {
       );
 
       const body = el('div', { class: 'auth-body' });
-      const feedbackSlot = el('div', { class: 'auth-feedback-slot', hidden: !feedback.text });
-      if (feedback.text) feedbackSlot.append(createNotice(feedback.text, feedback.tone));
-      body.append(feedbackSlot);
-
-      const showFeedback = (text, tone = '') => {
-        feedback = { text, tone };
-        feedbackSlot.replaceChildren();
-        feedbackSlot.hidden = !text;
-        if (text) {
-          feedbackSlot.append(createNotice(text, tone));
-          feedbackSlot.scrollIntoView?.({ block: 'nearest' });
-        }
-      };
 
       if (view === 'unconfigured') {
         body.append(
@@ -319,7 +310,7 @@ export function createAuthUi() {
               verifyBtn.disabled = true;
               try {
                 await auth.verifySignupEmailOtp({ email: targetEmail, code: codeInput.value });
-                feedback = { text: '', tone: '' };
+                showFeedback(t('auth.btn.verify_signup') + '!', 'success');
                 await refreshAndRoute();
               } catch (error) {
                 showFeedback(error.message, 'error');
@@ -341,7 +332,7 @@ export function createAuthUi() {
                 type: 'button',
                 class: 'auth-btn',
                 text: t('auth.back_login'),
-                onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); },
+                onclick: () => { view = 'login'; render(); },
               }),
             ),
           ),
@@ -400,7 +391,7 @@ export function createAuthUi() {
             try {
               await auth.verifyLoginEmailOtp({ email: targetEmail, code: codeInput.value, requireAdmin });
               otpSentInDialog = false;
-              feedback = { text: '', tone: '' };
+              showFeedback('Đăng nhập thành công!', 'success');
               await refreshAndRoute();
             } catch (error) {
               showFeedback(error.message, 'error');
@@ -426,7 +417,7 @@ export function createAuthUi() {
               onclick: async () => {
                 await auth.signOut({ scope: 'local' }).catch(() => {});
                 otpSentInDialog = false;
-                feedback = { text: '', tone: '' };
+                showFeedback('Đã đăng xuất khỏi tài khoản.', 'success');
                 view = 'login';
                 await refreshAndRoute();
               },
@@ -456,7 +447,7 @@ export function createAuthUi() {
               try {
                 await auth.completePasswordRecovery({ newPassword: passInput.value });
                 try { history.replaceState(null, '', location.pathname); } catch {}
-                feedback = { text: 'Đã đặt lại mật khẩu thành công!', tone: '' };
+                showFeedback('Đã đặt lại mật khẩu thành công!', 'success');
                 await refreshAndRoute();
               } catch (error) {
                 showFeedback(error.message, 'error');
@@ -495,7 +486,7 @@ export function createAuthUi() {
                 type: 'button',
                 class: 'auth-subtle-link',
                 text: t('auth.back_login'),
-                onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); },
+                onclick: () => { view = 'login'; render(); },
               }),
             ),
           ),
@@ -505,8 +496,19 @@ export function createAuthUi() {
         // Show Đăng nhập | Tạo tài khoản tabs on normal pages (never on /admin/)
         if (showSignupTab) {
           const tabs = el('div', { class: 'auth-tabs auth-tabs-segmented', role: 'tablist' },
-            el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'login'), text: t('auth.tab.login'), onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); } }),
-            el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'signup'), text: t('auth.tab.signup'), onclick: () => { feedback = { text: '', tone: '' }; view = 'signup'; render(); } }),
+            el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'login'), text: t('auth.tab.login'), onclick: () => { view = 'login'; render(); } }),
+            el('button', {
+              type: 'button',
+              class: 'auth-tab',
+              role: 'tab',
+              'aria-selected': String(view === 'signup'),
+              text: t('auth.tab.signup'),
+              onclick: () => {
+                view = 'signup';
+                if (signupBlocked) showFeedback(t('auth.signup_locked_note'), 'error');
+                render();
+              },
+            }),
           );
           body.append(tabs);
         }
@@ -525,15 +527,17 @@ export function createAuthUi() {
                 currentState = res.state;
                 pendingVerifyEmail = emailInput.value.trim().toLowerCase();
                 otpSentInDialog = Boolean(res.otpSent);
-                feedback = res.otpWarning
-                  ? { text: res.otpWarning, tone: 'warn' }
-                  : { text: '', tone: '' };
+                if (res.otpWarning) {
+                  showFeedback(res.otpWarning, 'error');
+                } else if (res.otpSent) {
+                  showFeedback(`Đã gửi mã xác nhận tới ${pendingVerifyEmail}.`, 'success');
+                }
                 await refreshAndRoute();
               } catch (error) {
                 if (/chưa được xác minh/i.test(error.message)) {
                   pendingVerifyEmail = emailInput.value.trim();
                   view = 'verify_email';
-                  feedback = { text: '', tone: '' };
+                  showFeedback(error.message, 'error');
                   render();
                 } else {
                   showFeedback(error.message, 'error');
@@ -547,7 +551,7 @@ export function createAuthUi() {
               el('label', { text: t('auth.label.password') }),
               passWrap,
               el('div', { class: 'auth-forgot-row' },
-                el('button', { type: 'button', class: 'auth-subtle-link', text: t('auth.forgot_link'), onclick: () => { feedback = { text: '', tone: '' }; view = 'forgot'; render(); } }),
+                el('button', { type: 'button', class: 'auth-subtle-link', text: t('auth.forgot_link'), onclick: () => { view = 'forgot'; render(); } }),
               ),
             ),
             submitBtn,
@@ -555,13 +559,13 @@ export function createAuthUi() {
           queueMicrotask(() => emailInput.focus());
         } else if (view === 'signup' && signupBlocked) {
           body.append(
-            createNotice(t('auth.signup_locked_note'), 'warn'),
+            el('p', { class: 'auth-strength', text: t('auth.signup_locked_note') }),
             el('div', { class: 'auth-sub-row' },
               el('button', {
                 type: 'button',
                 class: 'auth-subtle-link',
                 text: t('auth.back_login'),
-                onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); },
+                onclick: () => { view = 'login'; render(); },
               }),
             ),
           );
@@ -587,11 +591,11 @@ export function createAuthUi() {
                 const res = await auth.signUp({ email: emailInput.value, password: passInput.value, displayName: nameInput.value });
                 if (res.needsEmailConfirmation) {
                   pendingVerifyEmail = emailInput.value.trim();
-                  feedback = { text: '', tone: '' };
+                  showFeedback(t('auth.notice.verify_signup', { email: pendingVerifyEmail }), 'success');
                   view = 'verify_email';
                   render();
                 } else {
-                  feedback = { text: '', tone: '' };
+                  showFeedback('Tạo tài khoản thành công!', 'success');
                   await refreshAndRoute();
                 }
               } catch (error) {
@@ -657,8 +661,11 @@ export function createAuthUi() {
     let state = await auth.getState();
     let historyRows = null;
     let historyLoading = false;
-    let notice = { text: '', tone: '' };
     let emailCodeSent = false;
+
+    const showNotice = (text, tone = 'success') => {
+      if (text) showToast(text, tone);
+    };
 
     async function loadHistory() {
       if (!state.user) return;
@@ -667,7 +674,7 @@ export function createAuthUi() {
       try {
         historyRows = await auth.getLoginHistory(40);
       } catch (error) {
-        notice = { text: error.message, tone: 'error' };
+        showNotice(error.message, 'error');
         historyRows = [];
       } finally {
         historyLoading = false;
@@ -695,26 +702,13 @@ export function createAuthUi() {
 
       const body = el('div', { class: 'auth-body' });
       const tabs = el('div', { class: 'auth-tabs', role: 'tablist' },
-        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'account'), text: t('settings.tab.account'), onclick: () => { activeTab = 'account'; notice = { text: '', tone: '' }; render(); } }),
-        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'security'), text: t('settings.tab.security'), onclick: () => { activeTab = 'security'; notice = { text: '', tone: '' }; render(); } }),
-        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'history'), text: t('settings.tab.history'), onclick: () => { activeTab = 'history'; notice = { text: '', tone: '' }; if (historyRows === null && state.user) loadHistory(); else render(); } }),
-        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'appearance'), text: t('settings.tab.appearance'), onclick: () => { activeTab = 'appearance'; notice = { text: '', tone: '' }; render(); } }),
-        showToolPrefs ? el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'prefs'), text: t('settings.tab.tool_prefs'), onclick: () => { activeTab = 'prefs'; notice = { text: '', tone: '' }; render(); } }) : null,
+        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'account'), text: t('settings.tab.account'), onclick: () => { activeTab = 'account'; render(); } }),
+        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'security'), text: t('settings.tab.security'), onclick: () => { activeTab = 'security'; render(); } }),
+        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'history'), text: t('settings.tab.history'), onclick: () => { activeTab = 'history'; if (historyRows === null && state.user) loadHistory(); else render(); } }),
+        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'appearance'), text: t('settings.tab.appearance'), onclick: () => { activeTab = 'appearance'; render(); } }),
+        showToolPrefs ? el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'prefs'), text: t('settings.tab.tool_prefs'), onclick: () => { activeTab = 'prefs'; render(); } }) : null,
       );
       body.append(tabs);
-      const noticeSlot = el('div', { class: 'auth-feedback-slot', hidden: !notice.text });
-      if (notice.text) noticeSlot.append(createNotice(notice.text, notice.tone));
-      body.append(noticeSlot);
-
-      const showNotice = (text, tone = '') => {
-        notice = { text, tone };
-        noticeSlot.replaceChildren();
-        noticeSlot.hidden = !text;
-        if (text) {
-          noticeSlot.append(createNotice(text, tone));
-          noticeSlot.scrollIntoView?.({ block: 'nearest' });
-        }
-      };
 
       if (!state.configured && activeTab !== 'prefs' && activeTab !== 'appearance') {
         body.append(createNotice('Chưa cấu hình Supabase trong public/auth-config.mjs (xem hướng dẫn supabase/SETUP.md).', 'warn'));
@@ -779,7 +773,7 @@ export function createAuthUi() {
                   try {
                     state = await auth.updateProfile({ displayName: nameInput.value });
                     updateSettingsButtonIndicators(state);
-                    notice = { text: 'Đã cập nhật tên hiển thị.', tone: '' };
+                    showNotice('Đã cập nhật tên hiển thị.', 'success');
                     render();
                   } catch (error) {
                     showNotice(error.message, 'error');
@@ -815,7 +809,7 @@ export function createAuthUi() {
                       state = await auth.signOut({ scope: 'local' });
                       updateSettingsButtonIndicators(state);
                       historyRows = null;
-                      notice = { text: 'Đã đăng xuất khỏi thiết bị này.', tone: '' };
+                      showNotice('Đã đăng xuất khỏi thiết bị này.', 'success');
                       render();
                     },
                   }),
@@ -832,7 +826,7 @@ export function createAuthUi() {
           state = { ...state, prefs: updatedLocal };
           applyAppearanceAndLanguage(updatedLocal);
           updateSettingsButtonIndicators(state);
-          notice = { text: state.user ? t('appearance.saved_cloud') : t('appearance.saved_local'), tone: '' };
+          showNotice(state.user ? t('appearance.saved_cloud') : t('appearance.saved_local'), 'success');
           render();
           if (state.user) {
             try {
@@ -989,7 +983,7 @@ export function createAuthUi() {
                     });
                     emailCodeSent = false;
                     historyRows = null;
-                    notice = { text: 'Đã đổi mật khẩu thành công!', tone: '' };
+                    showNotice('Đã đổi mật khẩu thành công!', 'success');
                     render();
                   } catch (error) {
                     showNotice(error.message, 'error');
@@ -1058,9 +1052,9 @@ export function createAuthUi() {
                     try {
                       await auth.signOut({ scope: 'others' });
                       historyRows = null;
-                      notice = { text: 'Đã đăng xuất khỏi tất cả các thiết bị khác.', tone: '' };
+                      showNotice('Đã đăng xuất khỏi tất cả các thiết bị khác.', 'success');
                     } catch (error) {
-                      notice = { text: error.message, tone: 'error' };
+                      showNotice(error.message, 'error');
                     }
                     render();
                   },
@@ -1073,7 +1067,7 @@ export function createAuthUi() {
                     state = await auth.signOut({ scope: 'local' });
                     updateSettingsButtonIndicators(state);
                     historyRows = null;
-                    notice = { text: 'Đã đăng xuất khỏi thiết bị này.', tone: '' };
+                    showNotice('Đã đăng xuất khỏi thiết bị này.', 'success');
                     render();
                   },
                 }),
@@ -1303,17 +1297,9 @@ export function createAuthUi() {
       });
     }
 
-    // Show optional system announcement banner set by Admin on TOEIC tool pages
+    // Show optional system announcement set by Admin on TOEIC tool pages as floating toast
     if (!requireAdmin && unlockedState?.appSettings?.announcement) {
-      const main = document.querySelector('main');
-      if (main && !document.querySelector('#site-announcement-banner')) {
-        main.prepend(el('div', {
-          id: 'site-announcement-banner',
-          class: 'auth-notice warn',
-          role: 'status',
-          text: `Thông báo: ${unlockedState.appSettings.announcement}`,
-        }));
-      }
+      showToast(`Thông báo: ${unlockedState.appSettings.announcement}`, 'success');
     }
 
     // Re-lock immediately if the user signs out from Settings or another tab!

@@ -1,6 +1,7 @@
 import { answered, listeningAvailability, listeningUnits, mockQuestions, orderQuestions, parseMinutes, questionBlocks, remainingSeconds, scoreAttempt } from './exam.mjs';
 import { readExamLibrary, readExamJson } from './exam-storage.mjs';
 import { playListening } from './mock-listening.mjs';
+import { showToast } from './toast.mjs';
 
 const find = (id) => document.getElementById(id);
 const stateLabels = { correct: 'Đúng', wrong: 'Sai', blank: 'Bỏ trống', ungraded: 'Chưa có đáp án', answered: 'Đã trả lời' };
@@ -144,9 +145,11 @@ export function createPractice() {
     const { exam, media } = bundle;
     const { total, missing } = listeningAvailability(exam, media);
     const readyAudio = total ? ` · ${total - missing}/${total} mục Listening có âm thanh` : '';
-    feedback.textContent = `${exam.title} · ${exam.questions.length} câu · ${exam.parts.length} Part${readyAudio}.`
+    const infoMsg = `${exam.title} · ${exam.questions.length} câu · ${exam.parts.length} Part${readyAudio}.`
       + (missing ? ' Hãy lấy lại đề từ link gốc để bổ sung âm thanh.' : '');
+    feedback.textContent = infoMsg;
     feedback.classList.remove('error');
+    if (missing) showToast(infoMsg, 'error');
   }
 
   async function load(input, message, action) {
@@ -167,8 +170,9 @@ export function createPractice() {
     } catch (error) {
       librarySelect.value = '';
       select(null);
-      feedback.textContent = error instanceof SyntaxError ? 'Tệp JSON không đọc được. Hãy chọn lại đề.' : error.message;
-      feedback.classList.add('error');
+      const errMsg = error instanceof SyntaxError ? 'Tệp JSON không đọc được. Hãy chọn lại đề.' : error.message;
+      feedback.textContent = '';
+      showToast(errMsg, 'error');
     } finally {
       busy = false;
       feedback.removeAttribute('data-loading');
@@ -201,9 +205,12 @@ export function createPractice() {
     if (entries.length === 1) {
       librarySelect.value = '0';
       select(entries[0].bundle);
+      showToast(`Đã mở ${entries[0].bundle.exam.title}.`, 'success');
     } else if (!entries.length) {
-      feedback.textContent = issues[0] ?? 'Thư mục này chưa có đề chứa tệp review.json.';
-      feedback.classList.add('error');
+      feedback.textContent = '';
+      showToast(issues[0] ?? 'Thư mục này chưa có đề chứa tệp review.json.', 'error');
+    } else {
+      showToast(`Đã tìm thấy ${entries.length} đề trong "${name}"${skipped}.`, issues.length ? 'error' : 'success');
     }
   }
 
@@ -232,7 +239,10 @@ export function createPractice() {
       });
       audio.addEventListener('waiting', () => { if (!audio.paused) setAudioStatus('Đang tải âm thanh…', true); });
       for (const event of ['playing', 'canplay', 'pause']) audio.addEventListener(event, () => setAudioStatus(''));
-      audio.addEventListener('error', () => setAudioStatus('Chrome không phát được tệp âm thanh này.'));
+      audio.addEventListener('error', () => {
+        setAudioStatus('');
+        showToast('Chrome không phát được tệp âm thanh này.', 'error');
+      });
       status.hidden = true;
       player.append(audio, status);
       container.append(player);
@@ -439,7 +449,9 @@ export function createPractice() {
     }
     attempt.phase = 'reading';
     attempt.deadline = endedAt + readingMinutes * 60_000;
-    listeningStatus.textContent = `Đã kết thúc Listening. Bạn có ${readingMinutes} phút làm phần Reading.`;
+    const readingMsg = `Đã kết thúc Listening. Bạn có ${readingMinutes} phút làm phần Reading.`;
+    listeningStatus.textContent = readingMsg;
+    showToast(readingMsg, 'success');
     timerView.hidden = false;
     finishButton.hidden = false;
     go(position);
@@ -466,7 +478,9 @@ export function createPractice() {
       finish(false);
       listeningStatus.hidden = false;
       const number = track?.unit.members[0].number ?? units[0].members[0].number;
-      listeningStatus.textContent = `Lượt thi bị gián đoạn tại câu ${number} vì trình duyệt không phát được âm thanh. Hãy kiểm tra tệp nghe trước khi bắt đầu lượt mới.`;
+      const errMsg = `Lượt thi bị gián đoạn tại câu ${number} vì trình duyệt không phát được âm thanh. Hãy kiểm tra tệp nghe trước khi bắt đầu lượt mới.`;
+      listeningStatus.textContent = errMsg;
+      showToast(errMsg, 'error');
     }
     let playingUnit;
     try {

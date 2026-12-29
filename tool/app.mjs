@@ -4,6 +4,7 @@ import { examFolderName, prepareExamFolder, saveExamFolder } from './exam-storag
 import { createPractice } from './practice.mjs';
 import { createBatchToeic } from './batch-toeic.mjs';
 import { createAuthUi } from './auth-ui.mjs';
+import { showToast } from './toast.mjs';
 import { isToeicReview } from './source.mjs';
 import { readChromeReview } from './chrome-review.mjs';
 
@@ -197,13 +198,23 @@ function showResult(data, bundle = null) {
   const assets = resultBundle.media.size;
   const recordings = [...resultBundle.media.keys()].filter((path) => path.startsWith('media/audio-')).length;
   const attachments = recordings ? `, ${assets - recordings} ảnh và ${recordings} tệp âm thanh` : assets ? ` và ${assets} tệp đính kèm` : '';
-  setStatus(`Đã lấy ${data.questions.length} câu hỏi${attachments}.`);
+  const summaryMsg = `Đã lấy ${data.questions.length} câu hỏi${attachments}.`;
+  setStatus(summaryMsg);
+  showToast(summaryMsg, 'success');
 }
 
-function showFetchStatus(message, error = false) {
-  sourceFeedback.textContent = message;
-  sourceFeedback.hidden = !message;
-  sourceFeedback.classList.toggle('error', error);
+function showFetchStatus(message, error = false, { loading = false } = {}) {
+  if (loading) {
+    sourceFeedback.textContent = message;
+    sourceFeedback.hidden = !message;
+    sourceFeedback.classList.toggle('error', error);
+    sourceFeedback.toggleAttribute('data-loading', true);
+    return;
+  }
+  sourceFeedback.textContent = '';
+  sourceFeedback.hidden = true;
+  sourceFeedback.removeAttribute('data-loading');
+  if (message) showToast(message, error ? 'error' : 'success');
 }
 
 function requestPage(mode, url) {
@@ -230,7 +241,7 @@ async function readProgress(response, progress, interrupted) {
 }
 
 async function renderedPage(url) {
-  return readProgress(await requestPage('browser', url), showFetchStatus, 'Quá trình tải trang bị gián đoạn. Hãy thử lại.');
+  return readProgress(await requestPage('browser', url), (msg) => showFetchStatus(msg, false, { loading: true }), 'Quá trình tải trang bị gián đoạn. Hãy thử lại.');
 }
 
 async function loadExercises(url) {
@@ -239,8 +250,7 @@ async function loadExercises(url) {
     showFetchStatus('Bản online hỗ trợ link xem lại TOEIC Thầy Long. Bạn cũng có thể mở mẫu ngoại tuyến.', true);
     return;
   }
-  showFetchStatus(toeic ? 'Đang kết nối với tiện ích Chrome…' : url ? 'Đang tải trang bài tập…' : 'Đang mở mẫu ngoại tuyến…');
-  sourceFeedback.toggleAttribute('data-loading', true);
+  showFetchStatus(toeic ? 'Đang kết nối với tiện ích Chrome…' : url ? 'Đang tải trang bài tập…' : 'Đang mở mẫu ngoại tuyến…', false, { loading: true });
   questionList.setAttribute('aria-busy', 'true');
   collectionButtons.forEach((button) => { button.disabled = true; });
   showResult(null);
@@ -259,7 +269,7 @@ async function loadExercises(url) {
     }
 
     if (url && !data?.questions.length) {
-      const page = toeic ? await readChromeReview(url, showFetchStatus) : await renderedPage(url);
+      const page = toeic ? await readChromeReview(url, (msg) => showFetchStatus(msg, false, { loading: true })) : await renderedPage(url);
       if (page.kind === 'review') {
         const exam = normalizeExam(page.exam);
         const media = new Map(page.media.map(({ path, type, data }) => [path, new Blob([
@@ -273,7 +283,7 @@ async function loadExercises(url) {
         if (page.missingImages) warnings.push(`Còn ${page.missingImages} ảnh chưa tải được${details}.`);
         if (missing) warnings.push(`Còn ${missing}/${total} mục Listening chưa có âm thanh.`);
         if (missingAnswers) warnings.push(`Còn ${missingAnswers} câu chưa có đáp án gốc.`);
-        showFetchStatus(warnings.join(' '));
+        showFetchStatus(warnings.join(' '), warnings.length > 0);
         return;
       }
       data = extractExercises(page.html, page.url);
@@ -348,8 +358,9 @@ async function runSave(button, save) {
   try {
     await save();
   } catch (error) {
-    saveFeedback.textContent = error.name === 'AbortError' ? 'Đã hủy chọn nơi lưu.' : error.message;
-    saveFeedback.classList.toggle('error', error.name !== 'AbortError');
+    saveFeedback.textContent = '';
+    const isCancel = error.name === 'AbortError';
+    showToast(isCancel ? 'Đã hủy chọn nơi lưu.' : error.message, isCancel ? 'success' : 'error');
   } finally {
     saveFeedback.removeAttribute('data-loading');
     button.removeAttribute('aria-busy');
@@ -360,7 +371,8 @@ async function runSave(button, save) {
 
 async function saveExamZip(name, bundle) {
   const message = await saveExport(name, 'zip', 'application/zip', () => examZip(name, bundle), 'Đang đóng gói và lưu đề…');
-  saveFeedback.textContent = `${message} Giải nén để mở trong mục Luyện đề.`;
+  saveFeedback.textContent = '';
+  showToast(`${message} Giải nén để mở trong mục Luyện đề.`, 'success');
 }
 
 form.addEventListener('submit', (event) => {
@@ -386,12 +398,16 @@ hostedExtensionButton.addEventListener('click', async () => {
   }
 });
 csvButton.addEventListener('click', () => runSave(csvButton, async () => {
-  saveFeedback.textContent = await saveExport('bai-tap-tieng-anh', 'csv', 'text/csv',
+  const msg = await saveExport('bai-tap-tieng-anh', 'csv', 'text/csv',
     () => result.version ? examToCsv(result) : exercisesToCsv(result));
+  saveFeedback.textContent = '';
+  showToast(msg, 'success');
 }));
 jsonButton.addEventListener('click', () => runSave(jsonButton, async () => {
-  saveFeedback.textContent = await saveExport('bai-tap-tieng-anh', 'json', 'application/json',
+  const msg = await saveExport('bai-tap-tieng-anh', 'json', 'application/json',
     () => `${JSON.stringify(result, null, 2)}\n`);
+  saveFeedback.textContent = '';
+  showToast(msg, 'success');
 }));
 zipButton.addEventListener('click', () => runSave(zipButton, () => saveExamZip(examFolderName(nameInput.value), resultBundle)));
 
@@ -435,12 +451,11 @@ async function saveExam(bundle) {
         if (message === 'Đang lưu đề…') cancelSavePicker.hidden = true;
       }, 'Kết nối khi lưu đề bị gián đoạn. Hãy kiểm tra thư mục đã chọn.');
       if (saved.cancelled) {
-        saveFeedback.textContent = 'Đã hủy chọn nơi lưu.';
+        saveFeedback.textContent = '';
+        showToast('Đã hủy chọn nơi lưu.', 'success');
       } else {
-        const destination = document.createElement('code');
-        destination.className = 'save-path';
-        destination.textContent = saved.path;
-        saveFeedback.replaceChildren('Đã lưu vào', destination);
+        saveFeedback.textContent = '';
+        showToast(`Đã lưu vào ${saved.path}`, 'success');
       }
       return;
     }
@@ -451,7 +466,8 @@ async function saveExam(bundle) {
     saveFeedback.textContent = 'Đang lưu đề…';
     saveFeedback.toggleAttribute('data-loading', true);
     const folder = await saveExamFolder(directory, name, bundle);
-    saveFeedback.textContent = `Đã lưu vào ${directory.name} / ${folder}. Bạn có thể mở thư mục này trong mục Luyện đề.`;
+    saveFeedback.textContent = '';
+    showToast(`Đã lưu vào ${directory.name} / ${folder}. Bạn có thể mở thư mục này trong mục Luyện đề.`, 'success');
   } finally {
     saveRequest = undefined;
     toggleSavePath.disabled = false;

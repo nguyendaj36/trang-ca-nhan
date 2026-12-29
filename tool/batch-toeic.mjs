@@ -1,6 +1,7 @@
 import { listeningAvailability, normalizeExam } from './exam.mjs';
 import { auditSavedExam, examFolderName, replaceExamFolder, saveExamFolder } from './exam-storage.mjs';
 import { getLocalPreferences } from './auth-core.mjs';
+import { showToast } from './toast.mjs';
 import { prepareChromeToeicReview, readChromeReview, scanChromeToeicCatalog } from './chrome-review.mjs';
 
 const STORAGE_KEYS = {
@@ -378,16 +379,23 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
   });
 
   function setScanFeedback(message, { error = false, loading = false } = {}) {
-    scanFeedback.textContent = message;
-    scanFeedback.hidden = !message;
-    scanFeedback.classList.toggle('error', error);
-    scanFeedback.toggleAttribute('data-loading', loading);
+    if (loading) {
+      scanFeedback.textContent = message;
+      scanFeedback.hidden = !message;
+      scanFeedback.classList.toggle('error', error);
+      scanFeedback.toggleAttribute('data-loading', true);
+      return;
+    }
+    scanFeedback.textContent = '';
+    scanFeedback.hidden = true;
+    scanFeedback.removeAttribute('data-loading');
+    if (message) showToast(message, error ? 'error' : 'success');
   }
 
   function setRunFeedback(message, { error = false } = {}) {
-    runFeedback.textContent = message;
-    runFeedback.hidden = !message;
-    runFeedback.classList.toggle('error', error);
+    runFeedback.textContent = '';
+    runFeedback.hidden = true;
+    if (message) showToast(message, error ? 'error' : 'success');
   }
 
   function recordIssue(name, state, message, reviewUrl = null) {

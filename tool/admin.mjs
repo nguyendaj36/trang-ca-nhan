@@ -1,6 +1,7 @@
 import { EVENT_LABELS, getAuthService } from './auth-core.mjs';
 import { createAuthUi } from './auth-ui.mjs';
 import { onUiPreferencesChange, t } from './i18n.mjs';
+import { showToast } from './toast.mjs';
 
 const AUDIT_ACTION_LABELS = {
   update_user: 'Cập nhật tài khoản người dùng',
@@ -138,10 +139,8 @@ async function initAdminDashboard() {
   };
 
   function showGlobalAlert(text, tone = 'error') {
-    if (!globalAlertEl) return;
-    globalAlertEl.replaceChildren();
-    globalAlertEl.hidden = !text;
-    if (text) globalAlertEl.append(createNotice(text, tone));
+    if (globalAlertEl) globalAlertEl.hidden = true;
+    if (text) showToast(text, tone);
   }
 
   async function toggleSignupLock(btn) {
@@ -403,11 +402,8 @@ async function initAdminDashboard() {
     const body = el('div', { class: 'auth-body' });
     const feedbackSlot = el('div', { hidden: true });
 
-    const showModalFeedback = (text, tone = '') => {
-      modalFeedback = { text, tone };
-      feedbackSlot.replaceChildren();
-      feedbackSlot.hidden = !text;
-      if (text) feedbackSlot.append(createNotice(text, tone));
+    const showModalFeedback = (text, tone = 'success') => {
+      if (text) showToast(text, tone);
     };
 
     const summaryCard = el('div', { class: 'auth-profile-card' },
@@ -465,7 +461,7 @@ async function initAdminDashboard() {
             adminNote: noteTextarea.value.trim(),
           });
           userDialog.close();
-          state.usersFeedback = { text: `Đã cập nhật tài khoản ${user.email}.`, tone: '' };
+          showToast(`Đã cập nhật tài khoản ${user.email}.`, 'success');
           await refreshAllData();
         } catch (error) {
           showModalFeedback(error.message, 'error');
@@ -568,10 +564,6 @@ async function initAdminDashboard() {
     );
 
     const toolbar = el('div', { class: 'admin-toolbar' }, searchInput, pillsWrap);
-
-    const feedbackSlot = el('div', { hidden: !state.usersFeedback.text });
-    if (state.usersFeedback.text) feedbackSlot.append(createNotice(state.usersFeedback.text, state.usersFeedback.tone));
-
     const tableContainer = el('div');
 
     const renderTableOnly = () => {
@@ -604,10 +596,10 @@ async function initAdminDashboard() {
                 btn.disabled = true;
                 try {
                   await auth.adminUpdateUser({ userId: u.id, isApproved: true });
-                  state.usersFeedback = { text: `Đã phê duyệt tài khoản ${u.email}.`, tone: '' };
+                  showToast(`Đã phê duyệt tài khoản ${u.email}.`, 'success');
                   await refreshAllData();
                 } catch (error) {
-                  state.usersFeedback = { text: error.message, tone: 'error' };
+                  showToast(error.message, 'error');
                   renderUsers();
                 }
               },
@@ -674,7 +666,7 @@ async function initAdminDashboard() {
     });
 
     renderTableOnly();
-    card.append(head, toolbar, feedbackSlot, tableContainer);
+    card.append(head, toolbar, tableContainer);
     panel.append(card);
   }
 
@@ -876,19 +868,8 @@ async function initAdminDashboard() {
       ),
     );
 
-    const feedbackSlot = el('div', { hidden: !state.settingsFeedback.text });
-    if (state.settingsFeedback.text) {
-      feedbackSlot.append(createNotice(state.settingsFeedback.text, state.settingsFeedback.tone));
-    }
-
-    const showSettingsFeedback = (text, tone = '') => {
-      state.settingsFeedback = { text, tone };
-      feedbackSlot.replaceChildren();
-      feedbackSlot.hidden = !text;
-      if (text) {
-        feedbackSlot.append(createNotice(text, tone));
-        feedbackSlot.scrollIntoView?.({ block: 'nearest' });
-      }
+    const showSettingsFeedback = (text, tone = 'success') => {
+      if (text) showToast(text, tone);
     };
 
     const blockSignupCheck = el('input', { type: 'checkbox', checked: s.allow_signup === false });
@@ -1000,7 +981,7 @@ async function initAdminDashboard() {
       ),
     );
 
-    card.append(feedbackSlot, form);
+    card.append(form);
     panel.append(card);
   }
 

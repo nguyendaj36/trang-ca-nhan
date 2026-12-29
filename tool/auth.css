@@ -744,3 +744,186 @@ html[data-theme='dark'] .auth-choice-card[aria-pressed='true'] {
   color: #fffaf1;
   box-shadow: 0 0 0 2px rgba(244, 223, 165, 0.16);
 }
+
+/* Global floating top-left toast notifications (6s countdown bar, Top-Layer popover safe) */
+.site-toast-stack {
+  position: fixed;
+  inset: 1rem auto auto 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  width: min(24.5rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  z-index: 2147483647;
+  display: grid;
+  gap: 0.65rem;
+  pointer-events: none;
+}
+.site-toast-stack:popover-open {
+  display: grid;
+}
+
+.site-toast {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.65rem;
+  padding: 0.85rem 0.85rem 1.05rem;
+  border-radius: 0.72rem;
+  border: 1px solid transparent;
+  box-shadow: 0 14px 32px rgba(15, 25, 19, 0.22);
+  font: 550 0.9rem/1.45 'Segoe UI', system-ui, sans-serif;
+  animation: site-toast-in 0.22s ease-out;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.site-toast.is-leaving {
+  opacity: 0;
+  transform: translateX(-1rem);
+}
+
+.site-toast.is-success {
+  background: #eaf8f0;
+  border-color: #84cda3;
+  color: #124b2e;
+}
+.site-toast.is-error {
+  background: #fff1ef;
+  border-color: #eb9d94;
+  color: #841e14;
+}
+
+.site-toast-icon {
+  width: 1.45rem;
+  height: 1.45rem;
+  margin-top: 0.05rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 800 0.82rem/1 'Segoe UI', system-ui, sans-serif;
+  flex: 0 0 auto;
+}
+.site-toast.is-success .site-toast-icon {
+  background: #1c7c4d;
+  color: #fff;
+}
+.site-toast.is-error .site-toast-icon {
+  background: #c83325;
+  color: #fff;
+}
+
+.site-toast-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.site-toast-close {
+  width: 1.7rem;
+  height: 1.7rem;
+  margin: -0.18rem -0.2rem 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: inherit;
+  font: 700 1.2rem/1 'Segoe UI', system-ui, sans-serif;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  opacity: 0.75;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.site-toast-close:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.site-toast-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+}
+.site-toast.is-success .site-toast-track {
+  background: rgba(28, 124, 77, 0.16);
+}
+.site-toast.is-error .site-toast-track {
+  background: rgba(200, 51, 37, 0.16);
+}
+
+.site-toast-bar {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  animation: site-toast-countdown 6s linear forwards;
+}
+.site-toast.is-success .site-toast-bar {
+  background: #1c7c4d;
+}
+.site-toast.is-error .site-toast-bar {
+  background: #c83325;
+}
+.site-toast.is-paused .site-toast-bar {
+  animation-play-state: paused;
+}
+
+@keyframes site-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(-1rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes site-toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+html[data-theme='dark'] .site-toast {
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.48);
+}
+html[data-theme='dark'] .site-toast.is-success {
+  background: #142d20;
+  border-color: #2f7d55;
+  color: #d6f6e4;
+}
+html[data-theme='dark'] .site-toast.is-success .site-toast-icon {
+  background: #35b473;
+  color: #0b1c14;
+}
+html[data-theme='dark'] .site-toast.is-success .site-toast-track {
+  background: rgba(69, 196, 129, 0.22);
+}
+html[data-theme='dark'] .site-toast.is-success .site-toast-bar {
+  background: #45c481;
+}
+html[data-theme='dark'] .site-toast.is-error {
+  background: #361715;
+  border-color: #9c3b32;
+  color: #ffd5d0;
+}
+html[data-theme='dark'] .site-toast.is-error .site-toast-icon {
+  background: #e54d3e;
+  color: #fff;
+}
+html[data-theme='dark'] .site-toast.is-error .site-toast-track {
+  background: rgba(240, 100, 87, 0.22);
+}
+html[data-theme='dark'] .site-toast.is-error .site-toast-bar {
+  background: #f06457;
+}
+html[data-theme='dark'] .site-toast-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
