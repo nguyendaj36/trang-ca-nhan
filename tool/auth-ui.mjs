@@ -1,5 +1,6 @@
 import {
   EVENT_LABELS,
+  canShowSignupOption,
   detectActiveTool,
   getAuthService,
   getLocalPreferences,
@@ -194,8 +195,11 @@ export function createAuthUi() {
 
     function render() {
       container.replaceChildren();
-      let titleText = 'Yêu cầu đăng nhập để sử dụng tính năng này';
-      let subtitleText = '';
+      const allowSignup = canShowSignupOption({ requireAdmin, appSettings: currentState.appSettings });
+      if (!allowSignup && view === 'signup') view = 'login';
+
+      let titleText = requireAdmin ? 'Đăng nhập Quản trị viên' : 'Yêu cầu đăng nhập để sử dụng tính năng này';
+      let subtitleText = requireAdmin ? 'Chỉ dành cho tài khoản Admin đã được cấp quyền và xác thực Google Authenticator.' : '';
       if (view === 'verify_2fa') {
         titleText = 'Xác thực 2 lớp (Google Authenticator)';
         subtitleText = 'Nhập mã 6 số từ ứng dụng Google Authenticator để hoàn tất đăng nhập.';
@@ -526,12 +530,14 @@ export function createAuthUi() {
         );
         queueMicrotask(() => emailInput.focus());
       } else {
-        // Unauthenticated segmented tabs: Đăng nhập | Tạo tài khoản
-        const tabs = el('div', { class: 'auth-tabs auth-tabs-segmented', role: 'tablist' },
-          el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'login'), text: 'Đăng nhập', onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); } }),
-          el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'signup'), text: 'Tạo tài khoản', onclick: () => { feedback = { text: '', tone: '' }; view = 'signup'; render(); } }),
-        );
-        body.append(tabs);
+        // Only show Đăng nhập | Tạo tài khoản tabs when signup is allowed (never on /admin/)
+        if (allowSignup) {
+          const tabs = el('div', { class: 'auth-tabs auth-tabs-segmented', role: 'tablist' },
+            el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'login'), text: 'Đăng nhập', onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); } }),
+            el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'signup'), text: 'Tạo tài khoản', onclick: () => { feedback = { text: '', tone: '' }; view = 'signup'; render(); } }),
+          );
+          body.append(tabs);
+        }
 
         if (view === 'login') {
           const emailInput = el('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'Nhập email của bạn' });
@@ -628,8 +634,8 @@ export function createAuthUi() {
     render();
   }
 
-  async function openAuthModal({ initialTab = 'login', introMessage = '', onUnlocked } = {}) {
-    const state = await auth.getState();
+  async function openAuthModal({ initialTab = 'login', requireAdmin = false, introMessage = '', onUnlocked } = {}) {
+    const state = await auth.getState({ requireAdmin });
     updateSettingsButtonIndicators(state);
     if (initialTab !== 'recovery' && state.access.status === 'unlocked') {
       onUnlocked?.(state);
@@ -643,6 +649,7 @@ export function createAuthUi() {
       state,
       initialTab,
       blocking: false,
+      requireAdmin,
       introMessage,
       onClose: () => authDialog.close(),
       onUnlocked: (nextState) => {
@@ -728,19 +735,22 @@ export function createAuthUi() {
 
       if (activeTab === 'account') {
         if (!state.user) {
+          const isAdminPage = activeTool === 'admin';
+          const allowSignupHere = canShowSignupOption({ requireAdmin: isAdminPage, appSettings: state.appSettings });
           body.append(
             el('div', { class: 'auth-section' },
               el('h3', { text: 'Bạn chưa đăng nhập' }),
-              el('p', { text: 'Đăng nhập hoặc tạo tài khoản mới kèm Google Authenticator (2FA) để mở Trình luyện đề TOEIC và đồng bộ cài đặt, lịch sử đăng nhập.' }),
+              el('p', { text: isAdminPage ? 'Đăng nhập bằng tài khoản Quản trị viên (Admin) kèm Google Authenticator (2FA).' : 'Đăng nhập hoặc tạo tài khoản mới kèm Google Authenticator (2FA) để mở Trình luyện đề TOEIC và đồng bộ cài đặt, lịch sử đăng nhập.' }),
               el('div', { class: 'auth-actions' },
                 el('button', {
                   type: 'button',
                   class: 'auth-btn primary',
-                  text: 'Đăng nhập / Tạo tài khoản',
+                  text: allowSignupHere ? 'Đăng nhập / Tạo tài khoản' : 'Đăng nhập',
                   onclick: () => {
                     settingsDialog.close();
                     openAuthModal({
                       initialTab: 'login',
+                      requireAdmin: isAdminPage,
                       onUnlocked: () => openSettingsModal('account'),
                     });
                   },

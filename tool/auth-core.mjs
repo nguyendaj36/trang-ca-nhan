@@ -67,6 +67,11 @@ export function shouldShowToolPreferencesTab({ pathname, user, accessStatus }, c
   return Boolean(user) || accessStatus === 'bypass';
 }
 
+export function canShowSignupOption({ requireAdmin = false, appSettings = DEFAULT_APP_SETTINGS } = {}) {
+  if (requireAdmin) return false;
+  return appSettings?.allow_signup !== false;
+}
+
 export function normalizeTotpCode(raw) {
   const digits = typeof raw === 'string' ? raw.replace(/[\s-]+/g, '').trim() : '';
   return /^\d{6}$/.test(digits) ? digits : null;
