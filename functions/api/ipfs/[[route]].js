@@ -39,7 +39,7 @@ export async function onRequest(context) {
     return jsonResponse(
       200,
       {
-        configured: Boolean(jwt),
+        configured: Boolean(jwt && demoCode),
         requiresAccessCode: Boolean(jwt && demoCode),
       },
       corsOrigin
@@ -50,20 +50,18 @@ export async function onRequest(context) {
     return jsonResponse(404, { error: "Đường dẫn API IPFS không tồn tại." }, corsOrigin);
   }
 
-  if (!jwt) {
-    return jsonResponse(503, { error: "Máy chủ chưa được cấu hình PINATA_JWT." }, corsOrigin);
+  if (!jwt || !demoCode) {
+    return jsonResponse(503, { error: "Máy chủ chưa cấu hình đủ dịch vụ tải ảnh IPFS." }, corsOrigin);
   }
 
-  if (demoCode) {
-    const auth = request.headers.get("Authorization") || "";
-    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-    if (!(await secureEqual(token, demoCode))) {
-      return jsonResponse(
-        401,
-        { error: "Mã truy cập IPFS chưa đúng. Hãy kiểm tra và thử lại." },
-        corsOrigin
-      );
-    }
+  const auth = request.headers.get("Authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!(await secureEqual(token, demoCode))) {
+    return jsonResponse(
+      401,
+      { error: "Mã truy cập IPFS chưa đúng. Hãy kiểm tra và thử lại." },
+      corsOrigin
+    );
   }
 
   try {
@@ -126,6 +124,10 @@ function buildCorsHeaders(corsOrigin) {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
     Vary: "Origin",
   };
   if (corsOrigin) {
@@ -140,7 +142,6 @@ function jsonResponse(status, data, corsOrigin = null) {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
       ...buildCorsHeaders(corsOrigin),
     },
   });
