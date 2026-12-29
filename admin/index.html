@@ -9,9 +9,9 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Trang Quản trị · nguyendaj36</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../tool/auth.css?v=toast-1">
-  <link rel="stylesheet" href="../tool/admin.css?v=toast-1">
-  <script type="module" src="../tool/admin.mjs?v=toast-1"></script>
+  <link rel="stylesheet" href="../tool/auth.css?v=tools-1">
+  <link rel="stylesheet" href="../tool/admin.css?v=tools-1">
+  <script type="module" src="../tool/admin.mjs?v=tools-1"></script>
 </head>
 <body data-auth-state="checking">
   <main class="admin-shell">
@@ -48,6 +48,10 @@
         <span data-i18n="admin.tab.users">Người dùng</span>
         <span id="tab-count-users" class="admin-tab-count">0</span>
       </button>
+      <button type="button" class="admin-tab" role="tab" data-tab="tools" aria-selected="false" aria-controls="admin-panel-tools">
+        <span data-i18n="admin.tab.tools">Công cụ</span>
+        <span id="tab-count-tools" class="admin-tab-count">0</span>
+      </button>
       <button type="button" class="admin-tab" role="tab" data-tab="logs" aria-selected="false" aria-controls="admin-panel-logs">
         <span data-i18n="admin.tab.logs">Nhật ký &amp; Kiểm toán</span>
       </button>
@@ -58,6 +62,7 @@
 
     <section id="admin-panel-overview" class="admin-panel" role="tabpanel" aria-label="Tổng quan"></section>
     <section id="admin-panel-users" class="admin-panel" role="tabpanel" aria-label="Quản lý người dùng" hidden></section>
+    <section id="admin-panel-tools" class="admin-panel" role="tabpanel" aria-label="Quản lý công cụ" hidden></section>
     <section id="admin-panel-logs" class="admin-panel" role="tabpanel" aria-label="Nhật ký và kiểm toán" hidden></section>
     <section id="admin-panel-settings" class="admin-panel" role="tabpanel" aria-label="Cài đặt hệ thống" hidden></section>
 

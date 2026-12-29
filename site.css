@@ -116,3 +116,33 @@ html[data-theme='dark'] .project { background: #19201c; }
 html[data-theme='dark'] .sleeve { background: #222d26; }
 html[data-theme='dark'] .action { background: #edf2ec; color: #131815; }
 html[data-theme='dark'] .action:hover { background: var(--rust); color: #fff; }
+
+.project[hidden], [data-tool-link][hidden] { display: none !important; }
+.project.is-tool-disabled { opacity: 0.72; }
+.project.is-tool-disabled .action { background: #777f77; cursor: not-allowed; }
+.project.is-tool-disabled .action:hover { background: #777f77; }
+.tool-status-tag {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-bottom: 0.55rem;
+  padding: 0.2rem 0.62rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: #fde6e2;
+  color: #92271b;
+}
+.tool-status-tag.admin-preview {
+  background: #fdf1da;
+  color: #844e0c;
+}
+html[data-theme='dark'] .tool-status-tag {
+  background: #421f1c;
+  color: #ffb3ab;
+}
+html[data-theme='dark'] .tool-status-tag.admin-preview {
+  background: #3c2e16;
+  color: #f6cf83;
+}
+[data-tool-link].is-tool-disabled { opacity: 0.55; cursor: not-allowed; }

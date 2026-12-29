@@ -22,6 +22,92 @@ export const DEFAULT_APP_SETTINGS = {
   announcement: '',
 };
 
+export const DEFAULT_TOOLS = [
+  {
+    id: 'toeic',
+    name: 'Trình luyện đề TOEIC',
+    description: 'Lấy đề, lưu đề kèm hình ảnh/âm thanh/đáp án và luyện đề TOEIC.',
+    category: 'Học tiếng Anh',
+    parent_id: null,
+    route_path: '/c/tDPZmkPxYt3y/',
+    status: 'enabled',
+    disabled_message: 'Trình luyện đề TOEIC hiện đang tạm ngưng để bảo trì. Vui lòng quay lại sau.',
+    sort_order: 10,
+  },
+  {
+    id: 'toeic_batch',
+    name: 'Lấy hàng loạt đề TOEIC',
+    description: 'Tự động quét và tải nhiều đề TOEIC liên tiếp về thư mục máy tính.',
+    category: 'Học tiếng Anh',
+    parent_id: 'toeic',
+    route_path: '/c/tDPZmkPxYt3y/#hang-loat',
+    status: 'enabled',
+    disabled_message: 'Tính năng Lấy hàng loạt hiện đang tạm ngưng.',
+    sort_order: 11,
+  },
+  {
+    id: 'toeic_practice',
+    name: 'Luyện đề TOEIC',
+    description: 'Ôn tập từng Part hoặc thi thử cả đề TOEIC đã lưu.',
+    category: 'Học tiếng Anh',
+    parent_id: 'toeic',
+    route_path: '/c/PfiCdzKgbXp_/',
+    status: 'enabled',
+    disabled_message: 'Tính năng Luyện đề hiện đang tạm ngưng.',
+    sort_order: 12,
+  },
+  {
+    id: 'blockchain',
+    name: 'Bộ sưu tập ArtNFT',
+    description: 'Khám phá và phát hành tác phẩm nghệ thuật số dạng NFT trên Ethereum Sepolia.',
+    category: 'Blockchain',
+    parent_id: null,
+    route_path: '/blockchain/',
+    status: 'enabled',
+    disabled_message: 'Bộ sưu tập ArtNFT hiện đang tạm ngưng hoạt động.',
+    sort_order: 20,
+  },
+];
+
+export function indexToolsById(tools = DEFAULT_TOOLS) {
+  const map = {};
+  for (const item of DEFAULT_TOOLS) map[item.id] = { ...item };
+  for (const item of tools ?? []) {
+    if (item?.id) map[item.id] = { ...(map[item.id] ?? {}), ...item };
+  }
+  return map;
+}
+
+export function resolveToolAccess({ toolId, tools = DEFAULT_TOOLS, isAdmin = false } = {}) {
+  const map = Array.isArray(tools) ? indexToolsById(tools) : (tools || indexToolsById(DEFAULT_TOOLS));
+  const tool = toolId ? map[toolId] ?? null : null;
+  if (!tool) {
+    return { status: 'enabled', allowed: true, bypassedByAdmin: false, message: '', tool: null };
+  }
+  const parent = tool.parent_id ? map[tool.parent_id] ?? null : null;
+  let status = 'enabled';
+  let message = tool.disabled_message || '';
+
+  if (parent?.status === 'hidden' || tool.status === 'hidden') {
+    status = 'hidden';
+    message = 'Công cụ này hiện không khả dụng.';
+  } else if (parent?.status === 'disabled') {
+    status = 'disabled';
+    message = parent.disabled_message || tool.disabled_message || 'Công cụ này hiện đang tạm ngưng hoạt động.';
+  } else if (tool.status === 'disabled') {
+    status = 'disabled';
+    message = tool.disabled_message || 'Công cụ này hiện đang tạm ngưng hoạt động.';
+  }
+
+  return {
+    status,
+    allowed: isAdmin || status === 'enabled',
+    bypassedByAdmin: Boolean(isAdmin && status !== 'enabled'),
+    message,
+    tool,
+  };
+}
+
 const VERIFIED_AT_KEY = 'nguyendaj36-email-otp-verified-at';
 const TAB_VERIFIED_KEY = 'nguyendaj36-email-otp-tab-verified';
 const LOCAL_PREFS_KEY = 'nguyendaj36-user-preferences';
@@ -239,6 +325,7 @@ export function evaluateAccessState({
   session = null,
   profile = null,
   appSettings = DEFAULT_APP_SETTINGS,
+  toolAccess = null,
   emailOtpVerified = false,
   prefs = DEFAULT_PREFERENCES,
   lastVerifiedAt = 0,
@@ -251,6 +338,15 @@ export function evaluateAccessState({
   if (!configured) {
     return { status: 'unconfigured', reason: 'missing_supabase_config' };
   }
+  const isAdmin = profile?.role === 'admin';
+  if (toolAccess && toolAccess.status !== 'enabled' && !isAdmin) {
+    return {
+      status: toolAccess.status === 'hidden' ? 'tool_hidden' : 'tool_disabled',
+      reason: toolAccess.message || (toolAccess.status === 'hidden'
+        ? 'Công cụ này hiện không khả dụng.'
+        : 'Công cụ này hiện đang tạm ngưng hoạt động.'),
+    };
+  }
   if (!session?.user) {
     return { status: 'unauthenticated', reason: 'no_session' };
   }
@@ -260,7 +356,6 @@ export function evaluateAccessState({
   if (profile?.is_banned) {
     return { status: 'banned', reason: profile.ban_reason || '' };
   }
-  const isAdmin = profile?.role === 'admin';
   if (appSettings?.maintenance_mode && !isAdmin) {
     return { status: 'maintenance', reason: appSettings.maintenance_message || DEFAULT_APP_SETTINGS.maintenance_message };
   }
@@ -374,6 +469,19 @@ export function getAuthService(config = authConfig) {
     return { ...DEFAULT_APP_SETTINGS };
   }
 
+  async function fetchAppTools(client) {
+    try {
+      const { data, error } = await client
+        .from('app_tools')
+        .select('id, name, description, category, parent_id, route_path, status, disabled_message, sort_order, updated_at')
+        .order('sort_order', { ascending: true });
+      if (!error && Array.isArray(data) && data.length > 0) return data;
+    } catch {
+      // Table may not exist yet before admin-schema.sql is applied.
+    }
+    return DEFAULT_TOOLS.map((t) => ({ ...t }));
+  }
+
   async function fetchOrCreateProfile(client, user) {
     try {
       let { data, error } = await client
@@ -412,10 +520,13 @@ export function getAuthService(config = authConfig) {
     }
   }
 
-  async function getState({ requireAdmin = false } = {}) {
+  async function getState({ requireAdmin = false, toolId = null } = {}) {
     const configured = isAuthConfigured(config);
     const client = await getClient();
     if (!client) {
+      const tools = DEFAULT_TOOLS.map((t) => ({ ...t }));
+      const toolsById = indexToolsById(tools);
+      const toolAccess = toolId ? resolveToolAccess({ toolId, tools: toolsById, isAdmin: false }) : null;
       return {
         configured,
         isLocalhost,
@@ -423,6 +534,9 @@ export function getAuthService(config = authConfig) {
         user: null,
         profile: null,
         appSettings: { ...DEFAULT_APP_SETTINGS },
+        tools,
+        toolsById,
+        toolAccess,
         emailOtpVerified: false,
         prefs: getLocalPreferences(),
         access: evaluateAccessState({
@@ -430,15 +544,19 @@ export function getAuthService(config = authConfig) {
           isLocalhost,
           requireAuthOnLocalhost: config.requireAuthOnLocalhost,
           requireAdmin,
+          toolAccess,
         }),
       };
     }
 
-    const [{ data: { session } }, appSettings] = await Promise.all([
+    const [{ data: { session } }, appSettings, tools] = await Promise.all([
       client.auth.getSession(),
       fetchAppSettings(client),
+      fetchAppTools(client),
     ]);
+    const toolsById = indexToolsById(tools);
     if (!session?.user) {
+      const toolAccess = toolId ? resolveToolAccess({ toolId, tools: toolsById, isAdmin: false }) : null;
       return {
         configured,
         isLocalhost,
@@ -446,6 +564,9 @@ export function getAuthService(config = authConfig) {
         user: null,
         profile: null,
         appSettings,
+        tools,
+        toolsById,
+        toolAccess,
         emailOtpVerified: false,
         prefs: getLocalPreferences(),
         access: evaluateAccessState({
@@ -454,6 +575,7 @@ export function getAuthService(config = authConfig) {
           requireAuthOnLocalhost: config.requireAuthOnLocalhost,
           requireAdmin,
           appSettings,
+          toolAccess,
         }),
       };
     }
@@ -465,6 +587,8 @@ export function getAuthService(config = authConfig) {
     }
 
     const prefs = profile?.preferences ?? getLocalPreferences();
+    const isAdmin = profile?.role === 'admin';
+    const toolAccess = toolId ? resolveToolAccess({ toolId, tools: toolsById, isAdmin }) : null;
     const access = evaluateAccessState({
       configured,
       isLocalhost,
@@ -473,6 +597,7 @@ export function getAuthService(config = authConfig) {
       session,
       profile,
       appSettings,
+      toolAccess,
       emailOtpVerified,
       prefs,
       lastVerifiedAt: readVerifiedAt(),
@@ -486,6 +611,9 @@ export function getAuthService(config = authConfig) {
       user: session.user,
       profile,
       appSettings,
+      tools,
+      toolsById,
+      toolAccess,
       emailOtpVerified,
       prefs,
       access,
@@ -815,6 +943,24 @@ export function getAuthService(config = authConfig) {
         p_maintenance_message: maintenanceMessage,
         p_default_require_2fa_each_tab: defaultRequire2faEachTab,
         p_announcement: announcement,
+      });
+      if (error) throw new Error(mapAuthError(error));
+      return data;
+    },
+
+    async adminListTools() {
+      const client = await requireClient();
+      const { data, error } = await client.rpc('admin_list_tools');
+      if (error) throw new Error(mapAuthError(error));
+      return data ?? [];
+    },
+
+    async adminUpdateTool({ id, status = null, disabledMessage = null }) {
+      const client = await requireClient();
+      const { data, error } = await client.rpc('admin_update_tool', {
+        p_id: id,
+        p_status: status,
+        p_disabled_message: disabledMessage,
       });
       if (error) throw new Error(mapAuthError(error));
       return data;

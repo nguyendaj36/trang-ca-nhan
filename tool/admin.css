@@ -943,3 +943,145 @@ html[data-theme='dark'] .admin-mini-btn.danger:hover:not(:disabled) { background
 html[data-theme='dark'] .adm-badge.neutral { background: #25302a; color: #b7c4b8; }
 html[data-theme='dark'] .admin-filter-chip { background: #1b3125; border-color: #2f5b43; color: #b9ebd0; }
 html[data-theme='dark'] .admin-setting-box h3 { color: #e2eee4; }
+
+/* Tools management list */
+.admin-tool-list {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.admin-tool-item {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.05rem 1.2rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface-soft);
+}
+
+.admin-tool-item.is-child {
+  margin-left: clamp(0.75rem, 2.5vw, 2rem);
+  border-left: 3px solid var(--adm-border);
+}
+
+.admin-tool-item.state-disabled {
+  border-color: #dfbe84;
+}
+
+.admin-tool-item.state-hidden {
+  border-color: #e3a7a0;
+  opacity: 0.92;
+}
+
+.admin-tool-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.85rem 1.25rem;
+}
+
+.admin-tool-info {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  flex: 1 1 18rem;
+}
+
+.admin-tool-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.admin-tool-title-row strong {
+  font-size: 1.02rem;
+}
+
+.admin-tool-route {
+  padding: 0.14rem 0.45rem;
+  border-radius: 0.35rem;
+  background: rgba(38, 55, 46, 0.08);
+  font: 600 0.78rem/1.3 Consolas, monospace;
+  color: var(--adm-muted);
+}
+
+.admin-state-group {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.6rem;
+  background: #eaece7;
+  border: 1px solid var(--adm-border);
+  flex: 0 0 auto;
+}
+
+.admin-state-btn {
+  padding: 0.42rem 0.85rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--adm-muted);
+  font: 650 0.85rem/1.2 var(--adm-sans);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.admin-state-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--adm-ink);
+}
+
+.admin-state-btn[aria-pressed='true'].st-enabled {
+  background: #1c7c4d;
+  color: #fff;
+}
+
+.admin-state-btn[aria-pressed='true'].st-disabled {
+  background: #c57a16;
+  color: #fff;
+}
+
+.admin-state-btn[aria-pressed='true'].st-hidden {
+  background: #b93326;
+  color: #fff;
+}
+
+.admin-tool-msg-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--adm-border-soft);
+}
+
+.admin-tool-msg-row input {
+  flex: 1 1 16rem;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--adm-border);
+  border-radius: 0.5rem;
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+html[data-theme='dark'] .admin-state-group {
+  background: #121815;
+}
+html[data-theme='dark'] .admin-state-btn:hover:not(:disabled) {
+  background: #232e28;
+  color: #edf2ec;
+}
+html[data-theme='dark'] .admin-tool-route {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-theme='dark'] .admin-tool-item.state-disabled {
+  border-color: #705323;
+}
+html[data-theme='dark'] .admin-tool-item.state-hidden {
+  border-color: #78352e;
+}

@@ -6,6 +6,7 @@ import { showToast } from './toast.mjs';
 const AUDIT_ACTION_LABELS = {
   update_user: 'Cập nhật tài khoản người dùng',
   update_settings: 'Cập nhật cài đặt hệ thống',
+  update_tool: 'Cập nhật trạng thái công cụ',
 };
 
 function el(tag, attrs = {}, ...children) {
@@ -104,9 +105,11 @@ async function initAdminDashboard() {
   const globalAlertEl = document.querySelector('#admin-global-alert');
   const tabButtons = Array.from(document.querySelectorAll('.admin-tab[data-tab]'));
   const usersTabCountEl = document.querySelector('#tab-count-users');
+  const toolsTabCountEl = document.querySelector('#tab-count-tools');
   const panels = {
     overview: document.querySelector('#admin-panel-overview'),
     users: document.querySelector('#admin-panel-users'),
+    tools: document.querySelector('#admin-panel-tools'),
     logs: document.querySelector('#admin-panel-logs'),
     settings: document.querySelector('#admin-panel-settings'),
   };
@@ -124,6 +127,7 @@ async function initAdminDashboard() {
     loading: false,
     overview: null,
     users: [],
+    tools: [],
     userQuery: '',
     userFilter: 'all',
     usersFeedback: { text: '', tone: '' },
@@ -195,14 +199,26 @@ async function initAdminDashboard() {
   }
 
   function updateTabCounts() {
-    if (!usersTabCountEl) return;
-    const counts = countAdminUsersByFilter(state.users);
-    if (counts.pending > 0) {
-      usersTabCountEl.textContent = `${counts.all} · ${counts.pending} chờ`;
-      usersTabCountEl.className = 'admin-tab-count alert';
-    } else {
-      usersTabCountEl.textContent = String(counts.all);
-      usersTabCountEl.className = 'admin-tab-count';
+    if (usersTabCountEl) {
+      const counts = countAdminUsersByFilter(state.users);
+      if (counts.pending > 0) {
+        usersTabCountEl.textContent = `${counts.all} · ${counts.pending} chờ`;
+        usersTabCountEl.className = 'admin-tab-count alert';
+      } else {
+        usersTabCountEl.textContent = String(counts.all);
+        usersTabCountEl.className = 'admin-tab-count';
+      }
+    }
+    if (toolsTabCountEl) {
+      const total = state.tools.length;
+      const offCount = state.tools.filter((tool) => tool.status !== 'enabled').length;
+      if (offCount > 0) {
+        toolsTabCountEl.textContent = `${total} · ${offCount} tắt/ẩn`;
+        toolsTabCountEl.className = 'admin-tab-count alert';
+      } else {
+        toolsTabCountEl.textContent = String(total);
+        toolsTabCountEl.className = 'admin-tab-count';
+      }
     }
   }
 
@@ -335,6 +351,21 @@ async function initAdminDashboard() {
         el('li', { class: 'admin-status-item' },
           el('span', { text: 'Chế độ bảo trì công cụ TOEIC' }),
           el('span', { class: `adm-badge ${s.maintenance_mode ? 'err' : 'ok'}`, text: s.maintenance_mode ? 'Đang bảo trì' : 'Hoạt động bình thường' }),
+        ),
+        el('li', { class: 'admin-status-item' },
+          el('span', { text: 'Trạng thái các công cụ' }),
+          el('div', { class: 'admin-row-actions' },
+            el('span', {
+              class: `adm-badge ${(ov.toolsDisabled || 0) + (ov.toolsHidden || 0) > 0 ? 'warn' : 'ok'}`,
+              text: `${ov.toolsEnabled ?? state.tools.filter((x) => x.status === 'enabled').length} bật · ${ov.toolsDisabled ?? state.tools.filter((x) => x.status === 'disabled').length} tắt · ${ov.toolsHidden ?? state.tools.filter((x) => x.status === 'hidden').length} ẩn`,
+            }),
+            el('button', {
+              type: 'button',
+              class: 'admin-mini-btn',
+              text: 'Quản lý →',
+              onclick: () => switchTab('tools'),
+            }),
+          ),
         ),
         el('li', { class: 'admin-status-item' },
           el('span', { text: 'Thông báo banner hiện tại' }),
@@ -670,6 +701,136 @@ async function initAdminDashboard() {
     panel.append(card);
   }
 
+  // ---- TAB 2B: TOOLS MANAGEMENT ----
+  function renderTools() {
+    const panel = panels.tools;
+    if (!panel) return;
+    panel.replaceChildren();
+
+    const card = el('section', { class: 'admin-card' });
+    card.append(
+      el('div', { class: 'admin-card-head' },
+        el('div', {},
+          el('h2', { text: t('admin.tools.title') }),
+          el('p', { class: 'admin-muted', text: t('admin.tools.subtitle') }),
+        ),
+      ),
+    );
+
+    if (!state.tools.length) {
+      card.append(el('div', {
+        class: 'admin-empty',
+        text: 'Chưa có danh sách công cụ từ Supabase. Hãy chạy lại tệp supabase/admin-schema.sql trong SQL Editor rồi bấm Làm mới.',
+      }));
+      panel.append(card);
+      return;
+    }
+
+    const byId = Object.fromEntries(state.tools.map((item) => [item.id, item]));
+    const list = el('div', { class: 'admin-tool-list' });
+
+    const badgeTextFor = (st) => st === 'enabled'
+      ? t('admin.tools.badge_enabled')
+      : st === 'disabled'
+        ? t('admin.tools.badge_disabled')
+        : t('admin.tools.badge_hidden');
+
+    const badgeToneFor = (st) => st === 'enabled' ? 'ok' : st === 'disabled' ? 'warn' : 'err';
+
+    for (const tool of state.tools) {
+      const parent = tool.parent_id ? byId[tool.parent_id] : null;
+      const inheritedOff = parent && parent.status !== 'enabled' && tool.status === 'enabled';
+
+      const msgInput = el('input', {
+        type: 'text',
+        maxlength: '300',
+        value: tool.disabled_message || '',
+        placeholder: t('admin.tools.msg_placeholder'),
+      });
+      const saveMsgBtn = el('button', {
+        type: 'button',
+        class: 'admin-mini-btn',
+        text: t('admin.tools.save_msg'),
+        onclick: async () => {
+          saveMsgBtn.disabled = true;
+          try {
+            const updated = await auth.adminUpdateTool({
+              id: tool.id,
+              disabledMessage: msgInput.value.trim(),
+            });
+            const idx = state.tools.findIndex((x) => x.id === tool.id);
+            if (idx >= 0) state.tools[idx] = { ...state.tools[idx], ...updated };
+            showToast(t('admin.tools.msg_saved', { name: tool.name }), 'success');
+            state.auditLogs = await auth.adminListAuditLogs(100).catch(() => state.auditLogs);
+          } catch (error) {
+            showToast(error.message, 'error');
+          } finally {
+            saveMsgBtn.disabled = false;
+          }
+        },
+      });
+
+      const stateBtns = ['enabled', 'disabled', 'hidden'].map((st) => el('button', {
+        type: 'button',
+        class: `admin-state-btn st-${st}`,
+        'aria-pressed': String(tool.status === st),
+        text: t(`admin.tools.state_${st}`),
+        onclick: async (ev) => {
+          if (tool.status === st) return;
+          const group = ev.currentTarget.parentElement;
+          group?.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+          try {
+            const updated = await auth.adminUpdateTool({ id: tool.id, status: st });
+            const idx = state.tools.findIndex((x) => x.id === tool.id);
+            if (idx >= 0) state.tools[idx] = { ...state.tools[idx], ...updated };
+            if (state.overview) {
+              state.overview.toolsEnabled = state.tools.filter((x) => x.status === 'enabled').length;
+              state.overview.toolsDisabled = state.tools.filter((x) => x.status === 'disabled').length;
+              state.overview.toolsHidden = state.tools.filter((x) => x.status === 'hidden').length;
+            }
+            updateTabCounts();
+            state.auditLogs = await auth.adminListAuditLogs(100).catch(() => state.auditLogs);
+            showToast(
+              t('admin.tools.updated', { name: tool.name, state: badgeTextFor(st) }),
+              st === 'enabled' ? 'success' : 'error',
+            );
+            renderTools();
+          } catch (error) {
+            showToast(error.message, 'error');
+            group?.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+          }
+        },
+      }));
+
+      list.append(
+        el('article', {
+          class: `admin-tool-item state-${tool.status}${tool.parent_id ? ' is-child' : ''}`,
+        },
+          el('div', { class: 'admin-tool-top' },
+            el('div', { class: 'admin-tool-info' },
+              el('div', { class: 'admin-tool-title-row' },
+                el('strong', { text: tool.name }),
+                el('span', { class: `adm-badge ${badgeToneFor(tool.status)}`, text: badgeTextFor(tool.status) }),
+                el('span', { class: 'adm-badge neutral', text: tool.category }),
+                inheritedOff ? el('span', { class: 'adm-badge warn', text: `Kế thừa từ ${parent.name} (${badgeTextFor(parent.status)})` }) : null,
+              ),
+              el('p', { class: 'admin-muted', text: tool.description }),
+              el('div', { class: 'admin-tool-title-row' },
+                el('code', { class: 'admin-tool-route', text: tool.route_path }),
+                tool.updated_at ? el('span', { class: 'admin-time-cell', text: `Cập nhật: ${formatDateTime(tool.updated_at)}` }) : null,
+              ),
+            ),
+            el('div', { class: 'admin-state-group', role: 'group', 'aria-label': `Trạng thái ${tool.name}` }, ...stateBtns),
+          ),
+          el('div', { class: 'admin-tool-msg-row' }, msgInput, saveMsgBtn),
+        ),
+      );
+    }
+
+    card.append(list);
+    panel.append(card);
+  }
+
   // ---- TAB 3: LOGS & AUDIT ----
   function renderLogs() {
     const panel = panels.logs;
@@ -988,6 +1149,7 @@ async function initAdminDashboard() {
   function renderActivePanel() {
     if (state.activeTab === 'overview') renderOverview();
     else if (state.activeTab === 'users') renderUsers();
+    else if (state.activeTab === 'tools') renderTools();
     else if (state.activeTab === 'logs') renderLogs();
     else if (state.activeTab === 'settings') renderSettings();
   }
@@ -1022,9 +1184,10 @@ async function initAdminDashboard() {
       refreshBtn.textContent = t('admin.loading');
     }
     try {
-      const [overview, users, loginLogs, auditLogs] = await Promise.all([
+      const [overview, users, tools, loginLogs, auditLogs] = await Promise.all([
         auth.adminGetOverview(),
         auth.adminListUsers(),
+        auth.adminListTools().catch(() => []),
         auth.adminListLoginHistory({
           limit: 150,
           userId: state.logUserFilter?.id || null,
@@ -1034,6 +1197,7 @@ async function initAdminDashboard() {
       ]);
       state.overview = overview;
       state.users = users;
+      state.tools = tools;
       state.loginLogs = loginLogs;
       state.auditLogs = auditLogs;
       showGlobalAlert('');

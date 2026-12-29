@@ -19,7 +19,9 @@ html[data-font-size='normal'] { font-size: 100%; }
 html[data-font-size='large'] { font-size: 112%; }
 
 body[data-auth-state='checking'] main,
-body[data-auth-state='locked'] main {
+body[data-auth-state='locked'] main,
+body[data-tool-checking='true'] #root,
+body[data-tool-locked='true'] #root {
   display: none !important;
 }
 

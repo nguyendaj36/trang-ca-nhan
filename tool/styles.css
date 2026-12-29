@@ -27,6 +27,7 @@ main {
 }
 .app-nav a:hover { background: #e7e7db; }
 .app-nav a[aria-current] { color: #fff; background: #292f28; }
+.app-nav a.is-tool-disabled { opacity: 0.45; cursor: not-allowed; }
 
 section { border-radius: .65rem; }
 .source-panel {
