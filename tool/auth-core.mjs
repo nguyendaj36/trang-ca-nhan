@@ -28,6 +28,7 @@ const LOCAL_PREFS_KEY = 'nguyendaj36-user-preferences';
 
 export const EVENT_LABELS = {
   signup: 'Đăng ký tài khoản',
+  signup_verified: 'Xác nhận mã tạo tài khoản',
   password_login: 'Đăng nhập bằng mật khẩu',
   email_otp_sent: 'Gửi mã xác nhận qua email',
   email_otp_verified: 'Xác nhận mã email thành công',
@@ -104,7 +105,7 @@ export function parseJwtPayload(token) {
 export function hasEmailOtpAmr(accessToken) {
   const payload = parseJwtPayload(accessToken);
   const amr = Array.isArray(payload?.amr) ? payload.amr : [];
-  return amr.some((item) => item && item.method === 'otp');
+  return amr.some((item) => item && (item.method === 'otp' || item.method === 'email/signup'));
 }
 
 export function validatePasswordStrength(password) {
@@ -538,13 +539,14 @@ export function getAuthService(config = authConfig) {
       if (!strength.ok) {
         throw new Error(`Mật khẩu cần ${strength.issues.join(', ')}.`);
       }
+      const lang = getLocalPreferences().language === 'en' ? 'en' : 'vi';
       const redirectTo = `${location.origin}/cong-cu/`;
       const { data, error } = await client.auth.signUp({
         email: cleanEmail,
         password,
         options: {
           emailRedirectTo: redirectTo,
-          data: { display_name: cleanName || cleanEmail.split('@')[0] },
+          data: { display_name: cleanName || cleanEmail.split('@')[0], lang },
         },
       });
       if (error) throw new Error(mapAuthError(error));
@@ -556,6 +558,28 @@ export function getAuthService(config = authConfig) {
         user: data?.user ?? null,
         state: await getState(),
       };
+    },
+
+    async verifySignupEmailOtp({ email, code }) {
+      const client = await requireClient();
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      const cleanCode = normalizeEmailOtpCode(code);
+      if (!cleanEmail) throw new Error('Không xác định được email cần xác nhận.');
+      if (!cleanCode) {
+        const isEn = getLocalPreferences().language === 'en';
+        throw new Error(isEn ? 'Verification code must be 6 to 8 digits.' : 'Mã xác nhận từ email phải gồm 6 đến 8 chữ số.');
+      }
+      const { error } = await client.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanCode,
+        type: 'signup',
+      });
+      if (error) {
+        throw new Error(mapAuthError(error));
+      }
+      markVerifiedNow();
+      await logEvent('signup_verified', 'success', 'Xác nhận mã tạo tài khoản 6 số thành công');
+      return getState();
     },
 
     async resendVerificationEmail(email) {
@@ -574,9 +598,13 @@ export function getAuthService(config = authConfig) {
       const client = await requireClient();
       const cleanEmail = String(email || '').trim().toLowerCase();
       if (!cleanEmail || !password) throw new Error('Hãy nhập đầy đủ email và mật khẩu.');
-      const { error } = await client.auth.signInWithPassword({ email: cleanEmail, password });
+      const { data: signInData, error } = await client.auth.signInWithPassword({ email: cleanEmail, password });
       if (error) throw new Error(mapAuthError(error));
       clearVerifiedMarks();
+      const currentLang = getLocalPreferences().language === 'en' ? 'en' : 'vi';
+      if (signInData?.user?.user_metadata?.lang !== currentLang) {
+        await client.auth.updateUser({ data: { lang: currentLang } }).catch(() => {});
+      }
       await logEvent('password_login', 'success', 'Đã vượt bước mật khẩu, đang gửi mã xác nhận qua email');
 
       let otpSent = false;
@@ -690,6 +718,9 @@ export function getAuthService(config = authConfig) {
       if (client) {
         const { data: { session } } = await client.auth.getSession();
         if (session?.user) {
+          if (partial && 'language' in partial) {
+            await client.auth.updateUser({ data: { lang: merged.language } }).catch(() => {});
+          }
           const { error } = await client
             .from('user_profiles')
             .upsert({ id: session.user.id, email: session.user.email || '', preferences: merged });

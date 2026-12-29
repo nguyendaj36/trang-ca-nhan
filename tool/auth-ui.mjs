@@ -276,34 +276,77 @@ export function createAuthUi() {
           ),
         );
       } else if (view === 'verify_email') {
+        const targetEmail = pendingVerifyEmail || currentState.user?.email || '';
+        const codeInput = el('input', {
+          type: 'text',
+          inputmode: 'numeric',
+          autocomplete: 'one-time-code',
+          maxlength: '8',
+          placeholder: '000000',
+          required: true,
+          class: 'auth-otp-input',
+        });
+        const verifyBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: t('auth.btn.verify_signup') });
+        const resendBtn = el('button', {
+          type: 'button',
+          class: 'auth-btn',
+          text: t('auth.btn.resend_signup'),
+          onclick: async () => {
+            resendBtn.disabled = true;
+            try {
+              await auth.resendVerificationEmail(targetEmail);
+              showFeedback(t('auth.notice.signup_resent', { email: targetEmail }));
+              codeInput.focus();
+            } catch (error) {
+              showFeedback(error.message, 'error');
+            } finally {
+              resendBtn.disabled = false;
+            }
+          },
+        });
+
         body.append(
-          createNotice(`Tài khoản ${pendingVerifyEmail || currentState.user?.email || ''} chưa xác minh email. Hãy mở hộp thư, bấm liên kết xác nhận rồi quay lại đăng nhập.`, 'warn'),
-          el('div', { class: 'auth-actions' },
-            el('button', {
-              type: 'button',
-              class: 'auth-btn primary',
-              text: 'Gửi lại email xác minh',
-              onclick: async (ev) => {
-                const btn = ev.currentTarget;
-                btn.disabled = true;
-                try {
-                  await auth.resendVerificationEmail(pendingVerifyEmail || currentState.user?.email);
-                  showFeedback('Đã gửi lại email xác minh. Hãy kiểm tra cả hộp thư Spam.');
-                } catch (error) {
-                  showFeedback(error.message, 'error');
-                } finally {
-                  btn.disabled = false;
-                }
-              },
-            }),
-            el('button', {
-              type: 'button',
-              class: 'auth-btn',
-              text: t('auth.back_login'),
-              onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); },
-            }),
+          createNotice(t('auth.notice.verify_signup', { email: targetEmail })),
+          el('form', {
+            class: 'auth-form',
+            onsubmit: async (ev) => {
+              ev.preventDefault();
+              if (!normalizeEmailOtpCode(codeInput.value)) {
+                showFeedback(t('auth.err.otp_format'), 'error');
+                codeInput.focus();
+                return;
+              }
+              verifyBtn.disabled = true;
+              try {
+                await auth.verifySignupEmailOtp({ email: targetEmail, code: codeInput.value });
+                feedback = { text: '', tone: '' };
+                await refreshAndRoute();
+              } catch (error) {
+                showFeedback(error.message, 'error');
+                verifyBtn.disabled = false;
+                codeInput.focus();
+                codeInput.select();
+              }
+            },
+          },
+            el('div', { class: 'auth-field' },
+              el('label', { text: t('auth.label.email_otp') }),
+              codeInput,
+            ),
+            el('p', { class: 'auth-strength', text: t('auth.email_otp_link_hint') }),
+            verifyBtn,
+            el('div', { class: 'auth-actions' },
+              resendBtn,
+              el('button', {
+                type: 'button',
+                class: 'auth-btn',
+                text: t('auth.back_login'),
+                onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); },
+              }),
+            ),
           ),
         );
+        queueMicrotask(() => codeInput.focus());
       } else if (view === 'verify_email_otp') {
         const targetEmail = currentState.user?.email || pendingVerifyEmail || '';
         const reasonNote = currentState.access.reason === 'idle_timeout'
