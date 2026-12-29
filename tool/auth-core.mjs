@@ -9,6 +9,15 @@ export const DEFAULT_PREFERENCES = {
   desktopNotifications: true,
 };
 
+export const DEFAULT_APP_SETTINGS = {
+  allow_signup: true,
+  require_approval: false,
+  maintenance_mode: false,
+  maintenance_message: 'Hệ thống đang bảo trì định kỳ. Vui lòng quay lại sau ít phút.',
+  default_require_2fa_each_tab: false,
+  announcement: '',
+};
+
 const VERIFIED_AT_KEY = 'nguyendaj36-2fa-verified-at';
 const TAB_VERIFIED_KEY = 'nguyendaj36-2fa-tab-verified';
 const LOCAL_PREFS_KEY = 'nguyendaj36-user-preferences';
@@ -47,6 +56,7 @@ export function isProtectedPath(pathname, config = authConfig) {
 export function detectActiveTool(pathname, config = authConfig) {
   const dir = normalizeDirectoryPath(pathname);
   if (isProtectedPath(dir, config)) return 'toeic';
+  if (dir === '/admin/' || dir.startsWith('/admin/')) return 'admin';
   if (dir === '/blockchain/' || dir.startsWith('/blockchain/')) return 'blockchain';
   return null;
 }
@@ -159,7 +169,10 @@ export function evaluateAccessState({
   configured,
   isLocalhost = false,
   requireAuthOnLocalhost = false,
+  requireAdmin = false,
   session = null,
+  profile = null,
+  appSettings = DEFAULT_APP_SETTINGS,
   aal = null,
   verifiedFactors = [],
   prefs = DEFAULT_PREFERENCES,
@@ -167,7 +180,7 @@ export function evaluateAccessState({
   tabVerified = false,
   now = Date.now(),
 }) {
-  if (isLocalhost && !requireAuthOnLocalhost) {
+  if (isLocalhost && !requireAuthOnLocalhost && !requireAdmin) {
     return { status: 'bypass', reason: 'localhost' };
   }
   if (!configured) {
@@ -179,17 +192,31 @@ export function evaluateAccessState({
   if (session.user.email && !session.user.email_confirmed_at && !session.user.confirmed_at) {
     return { status: 'needs_email_verification', reason: 'unconfirmed_email' };
   }
+  if (profile?.is_banned) {
+    return { status: 'banned', reason: profile.ban_reason || '' };
+  }
+  const isAdmin = profile?.role === 'admin';
+  if (appSettings?.maintenance_mode && !isAdmin) {
+    return { status: 'maintenance', reason: appSettings.maintenance_message || DEFAULT_APP_SETTINGS.maintenance_message };
+  }
+  if (appSettings?.require_approval && profile?.is_approved === false && !isAdmin) {
+    return { status: 'pending_approval', reason: 'awaiting_admin' };
+  }
   if (!Array.isArray(verifiedFactors) || verifiedFactors.length === 0) {
     return { status: 'needs_2fa_enroll', reason: 'no_totp_factor' };
   }
   if (aal !== 'aal2') {
     return { status: 'needs_2fa_verify', reason: 'aal1' };
   }
-  if (prefs.require2faEachTab && !tabVerified) {
+  const requireEachTab = Boolean(prefs.require2faEachTab || appSettings?.default_require_2fa_each_tab);
+  if (requireEachTab && !tabVerified) {
     return { status: 'needs_2fa_verify', reason: 'new_tab' };
   }
   if (prefs.idleLockMinutes > 0 && (!lastVerifiedAt || now - lastVerifiedAt > prefs.idleLockMinutes * 60_000)) {
     return { status: 'needs_2fa_verify', reason: 'idle_timeout' };
+  }
+  if (requireAdmin && !isAdmin) {
+    return { status: 'forbidden', reason: 'not_admin' };
   }
   return { status: 'unlocked', reason: 'verified' };
 }
@@ -268,34 +295,59 @@ export function getAuthService(config = authConfig) {
     }
   }
 
-  async function fetchOrCreateProfile(client, user) {
+  async function fetchAppSettings(client) {
     try {
       const { data, error } = await client
+        .from('app_settings')
+        .select('allow_signup, require_approval, maintenance_mode, maintenance_message, default_require_2fa_each_tab, announcement, updated_at')
+        .eq('id', 1)
+        .maybeSingle();
+      if (!error && data) return { ...DEFAULT_APP_SETTINGS, ...data };
+    } catch {
+      // Table may not exist yet before admin-schema.sql is applied.
+    }
+    return { ...DEFAULT_APP_SETTINGS };
+  }
+
+  async function fetchOrCreateProfile(client, user) {
+    try {
+      let { data, error } = await client
         .from('user_profiles')
-        .select('id, email, display_name, preferences, created_at, updated_at')
+        .select('id, email, display_name, preferences, role, is_approved, is_banned, ban_reason, created_at, updated_at')
         .eq('id', user.id)
         .maybeSingle();
+      if (error && /column|does not exist/i.test(error.message || '')) {
+        ({ data, error } = await client
+          .from('user_profiles')
+          .select('id, email, display_name, preferences, created_at, updated_at')
+          .eq('id', user.id)
+          .maybeSingle());
+      }
       if (!error && data) {
         const prefs = mirrorPreferencesToLocal(data.preferences);
-        return { ...data, preferences: prefs };
+        return { role: 'user', is_approved: true, is_banned: false, ban_reason: '', ...data, preferences: prefs };
       }
       const fallbackName = user.user_metadata?.display_name || (user.email || '').split('@')[0] || 'Thành viên';
       const initial = { id: user.id, email: user.email || '', display_name: fallbackName, preferences: DEFAULT_PREFERENCES };
       const { data: inserted } = await client.from('user_profiles').upsert(initial).select().maybeSingle();
       const prefs = mirrorPreferencesToLocal(inserted?.preferences ?? DEFAULT_PREFERENCES);
-      return { ...(inserted ?? initial), preferences: prefs };
+      return { role: 'user', is_approved: true, is_banned: false, ban_reason: '', ...(inserted ?? initial), preferences: prefs };
     } catch {
       return {
         id: user.id,
         email: user.email || '',
         display_name: user.user_metadata?.display_name || (user.email || '').split('@')[0] || 'Thành viên',
+        role: 'user',
+        is_approved: true,
+        is_banned: false,
+        ban_reason: '',
         preferences: getLocalPreferences(),
         created_at: user.created_at,
       };
     }
   }
 
-  async function getState() {
+  async function getState({ requireAdmin = false } = {}) {
     const configured = isAuthConfigured(config);
     const client = await getClient();
     if (!client) {
@@ -305,6 +357,7 @@ export function getAuthService(config = authConfig) {
         session: null,
         user: null,
         profile: null,
+        appSettings: { ...DEFAULT_APP_SETTINGS },
         aal: null,
         verifiedFactors: [],
         allFactors: [],
@@ -313,11 +366,15 @@ export function getAuthService(config = authConfig) {
           configured,
           isLocalhost,
           requireAuthOnLocalhost: config.requireAuthOnLocalhost,
+          requireAdmin,
         }),
       };
     }
 
-    const { data: { session } } = await client.auth.getSession();
+    const [{ data: { session } }, appSettings] = await Promise.all([
+      client.auth.getSession(),
+      fetchAppSettings(client),
+    ]);
     if (!session?.user) {
       return {
         configured,
@@ -325,6 +382,7 @@ export function getAuthService(config = authConfig) {
         session: null,
         user: null,
         profile: null,
+        appSettings,
         aal: null,
         verifiedFactors: [],
         allFactors: [],
@@ -333,6 +391,8 @@ export function getAuthService(config = authConfig) {
           configured,
           isLocalhost,
           requireAuthOnLocalhost: config.requireAuthOnLocalhost,
+          requireAdmin,
+          appSettings,
         }),
       };
     }
@@ -346,14 +406,19 @@ export function getAuthService(config = authConfig) {
     const totpFactors = factorsData?.totp ?? [];
     const verifiedFactors = totpFactors.filter((f) => f.status === 'verified');
     const aal = aalData?.currentLevel ?? 'aal1';
-    if (aal === 'aal2' && !readVerifiedAt()) markVerifiedNow();
+    if (aal === 'aal2' && !readVerifiedAt()) {
+      try { localStorage.setItem(VERIFIED_AT_KEY, String(Date.now())); } catch {}
+    }
 
     const prefs = profile?.preferences ?? getLocalPreferences();
     const access = evaluateAccessState({
       configured,
       isLocalhost,
       requireAuthOnLocalhost: config.requireAuthOnLocalhost,
+      requireAdmin,
       session,
+      profile,
+      appSettings,
       aal,
       verifiedFactors,
       prefs,
@@ -367,6 +432,7 @@ export function getAuthService(config = authConfig) {
       session,
       user: session.user,
       profile,
+      appSettings,
       aal,
       verifiedFactors,
       allFactors: totpFactors,
@@ -395,6 +461,10 @@ export function getAuthService(config = authConfig) {
 
     async signUp({ email, password, displayName }) {
       const client = await requireClient();
+      const settings = await fetchAppSettings(client);
+      if (settings.allow_signup === false) {
+        throw new Error('Quản trị viên hiện đang tắt chức năng đăng ký tài khoản mới.');
+      }
       const cleanEmail = String(email || '').trim().toLowerCase();
       const cleanName = String(displayName || '').trim().slice(0, 80);
       if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -625,6 +695,73 @@ export function getAuthService(config = authConfig) {
       const { error } = await client.auth.signOut({ scope });
       if (error) throw new Error(mapAuthError(error));
       return getState();
+    },
+
+    async adminGetOverview() {
+      const client = await requireClient();
+      const { data, error } = await client.rpc('admin_get_overview');
+      if (error) throw new Error(mapAuthError(error));
+      return data;
+    },
+
+    async adminListUsers() {
+      const client = await requireClient();
+      const { data, error } = await client.rpc('admin_list_users');
+      if (error) throw new Error(mapAuthError(error));
+      return data ?? [];
+    },
+
+    async adminUpdateUser({ userId, role = null, isApproved = null, isBanned = null, banReason = null, adminNote = null }) {
+      const client = await requireClient();
+      const { data, error } = await client.rpc('admin_update_user', {
+        p_user_id: userId,
+        p_role: role,
+        p_is_approved: isApproved,
+        p_is_banned: isBanned,
+        p_ban_reason: banReason,
+        p_admin_note: adminNote,
+      });
+      if (error) throw new Error(mapAuthError(error));
+      return data;
+    },
+
+    async adminListLoginHistory({ limit = 100, userId = null, status = null } = {}) {
+      const client = await requireClient();
+      const { data, error } = await client.rpc('admin_list_login_history', {
+        p_limit: limit,
+        p_user_id: userId,
+        p_status: status,
+      });
+      if (error) throw new Error(mapAuthError(error));
+      return data ?? [];
+    },
+
+    async adminListAuditLogs(limit = 80) {
+      const client = await requireClient();
+      const { data, error } = await client.rpc('admin_list_audit_logs', { p_limit: limit });
+      if (error) throw new Error(mapAuthError(error));
+      return data ?? [];
+    },
+
+    async adminUpdateAppSettings({
+      allowSignup,
+      requireApproval,
+      maintenanceMode,
+      maintenanceMessage,
+      defaultRequire2faEachTab,
+      announcement,
+    }) {
+      const client = await requireClient();
+      const { data, error } = await client.rpc('admin_update_app_settings', {
+        p_allow_signup: allowSignup,
+        p_require_approval: requireApproval,
+        p_maintenance_mode: maintenanceMode,
+        p_maintenance_message: maintenanceMessage,
+        p_default_require_2fa_each_tab: defaultRequire2faEachTab,
+        p_announcement: announcement,
+      });
+      if (error) throw new Error(mapAuthError(error));
+      return data;
     },
   };
 

@@ -147,30 +147,36 @@ export function createAuthUi() {
     }
   }
 
-  function buildAuthContent(container, { state, initialTab = 'login', blocking = false, introMessage = '', onUnlocked, onClose }) {
+  function buildAuthContent(container, { state, initialTab = 'login', blocking = false, requireAdmin = false, introMessage = '', onUnlocked, onClose }) {
     let view = initialTab;
     let currentState = state;
     let enrollData = null;
     let pendingVerifyEmail = '';
     let feedback = { text: '', tone: '' };
 
-    if (currentState.access.status === 'unconfigured') view = 'unconfigured';
-    else if (initialTab === 'recovery') view = 'recovery';
-    else if (currentState.access.status === 'needs_2fa_verify') view = 'verify_2fa';
-    else if (currentState.access.status === 'needs_2fa_enroll') view = 'enroll_2fa';
-    else if (currentState.access.status === 'needs_email_verification') view = 'verify_email';
+    const syncViewFromStatus = (status) => {
+      if (status === 'unconfigured') return 'unconfigured';
+      if (status === 'banned') return 'banned';
+      if (status === 'pending_approval') return 'pending_approval';
+      if (status === 'maintenance') return 'maintenance';
+      if (status === 'forbidden') return 'forbidden';
+      if (status === 'needs_2fa_verify') return 'verify_2fa';
+      if (status === 'needs_2fa_enroll') return 'enroll_2fa';
+      if (status === 'needs_email_verification') return 'verify_email';
+      return null;
+    };
+
+    if (initialTab === 'recovery') view = 'recovery';
+    else view = syncViewFromStatus(currentState.access.status) ?? initialTab;
 
     async function refreshAndRoute() {
-      currentState = await auth.getState();
+      currentState = await auth.getState({ requireAdmin });
       updateSettingsButtonIndicators(currentState);
       if (currentState.access.status === 'unlocked') {
         onUnlocked?.(currentState);
         return;
       }
-      if (currentState.access.status === 'needs_2fa_verify') view = 'verify_2fa';
-      else if (currentState.access.status === 'needs_2fa_enroll') view = 'enroll_2fa';
-      else if (currentState.access.status === 'needs_email_verification') view = 'verify_email';
-      else if (currentState.access.status === 'unconfigured') view = 'unconfigured';
+      view = syncViewFromStatus(currentState.access.status) ?? 'login';
       render();
     }
 
@@ -205,6 +211,14 @@ export function createAuthUi() {
       } else if (view === 'verify_email') {
         titleText = 'Xác minh email';
         subtitleText = 'Kiểm tra hộp thư của bạn để kích hoạt tài khoản.';
+      } else if (view === 'banned') {
+        titleText = 'Tài khoản đã bị khóa';
+      } else if (view === 'pending_approval') {
+        titleText = 'Tài khoản đang chờ phê duyệt';
+      } else if (view === 'maintenance') {
+        titleText = 'Hệ thống đang bảo trì';
+      } else if (view === 'forbidden') {
+        titleText = 'Không có quyền truy cập (403)';
       }
 
       const head = el('div', { class: 'auth-head' },
@@ -234,6 +248,38 @@ export function createAuthUi() {
         body.append(
           createNotice('Chưa cấu hình kết nối Supabase (Project URL & Anon Key) trong public/auth-config.mjs. Công cụ TOEIC đang tạm khóa an toàn cho đến khi hoàn tất cấu hình.', 'warn'),
           el('p', { text: 'Xem hướng dẫn từng bước trong tệp supabase/SETUP.md để tạo dự án Supabase miễn phí, chạy supabase/schema.sql, bật TOTP Google Authenticator rồi dán khóa kết nối vào public/auth-config.mjs.' }),
+        );
+      } else if (view === 'banned' || view === 'pending_approval' || view === 'maintenance' || view === 'forbidden') {
+        const msg = view === 'banned'
+          ? `Tài khoản ${currentState.user?.email || ''} hiện đang bị khóa.${currentState.access.reason ? ` Lý do: ${currentState.access.reason}` : ''}`
+          : view === 'pending_approval'
+            ? `Tài khoản ${currentState.user?.email || ''} đã tạo thành công và đang chờ quản trị viên phê duyệt trước khi sử dụng công cụ.`
+            : view === 'maintenance'
+              ? (currentState.access.reason || 'Hệ thống đang bảo trì định kỳ. Vui lòng quay lại sau.')
+              : `Tài khoản ${currentState.user?.email || ''} không có quyền quản trị (Admin) để truy cập trang này.`;
+        body.append(
+          createNotice(msg, view === 'banned' || view === 'forbidden' ? 'error' : 'warn'),
+          view === 'forbidden'
+            ? el('p', { class: 'auth-strength', text: 'Nếu bạn là chủ dự án vừa cài trang Quản trị, hãy chạy tệp supabase/admin-schema.sql trong Supabase SQL Editor để cấp quyền Admin rồi bấm "Kiểm tra lại".' })
+            : null,
+          el('div', { class: 'auth-actions' },
+            el('button', {
+              type: 'button',
+              class: 'auth-btn',
+              text: 'Kiểm tra lại',
+              onclick: () => refreshAndRoute(),
+            }),
+            el('button', {
+              type: 'button',
+              class: 'auth-btn danger',
+              text: 'Đăng xuất',
+              onclick: async () => {
+                await auth.signOut({ scope: 'local' }).catch(() => {});
+                view = 'login';
+                await refreshAndRoute();
+              },
+            }),
+          ),
         );
       } else if (view === 'verify_email') {
         body.append(
@@ -716,6 +762,7 @@ export function createAuthUi() {
                 el('span', { text: state.user.email }),
                 el('span', { text: `Ngày tạo: ${formatDateTime(state.user.created_at)}` }),
                 el('div', { class: 'auth-badges' },
+                  state.profile?.role === 'admin' ? el('span', { class: 'auth-badge ok', text: 'Quản trị viên (Admin)' }) : null,
                   el('span', { class: `auth-badge ${has2fa ? 'ok' : 'warn'}`, text: has2fa ? '2FA Google Authenticator: Đang bật' : '2FA: Chưa bật' }),
                   el('span', { class: `auth-badge ${verifiedNow ? 'ok' : 'warn'}`, text: verifiedNow ? 'Phiên hiện tại: Đã xác thực 2FA' : 'Phiên hiện tại: Chưa nhập mã 2FA' }),
                 ),
@@ -748,6 +795,11 @@ export function createAuthUi() {
                 el('div', { class: 'auth-field' }, el('label', { text: 'Email tài khoản' }), el('input', { type: 'email', value: state.user.email, disabled: true })),
                 el('div', { class: 'auth-actions' },
                   saveBtn,
+                  state.profile?.role === 'admin' ? el('a', {
+                    href: '/admin/',
+                    class: 'auth-btn',
+                    text: 'Mở trang Quản trị',
+                  }) : null,
                   !verifiedNow ? el('button', {
                     type: 'button',
                     class: 'auth-btn',
@@ -1099,7 +1151,7 @@ export function createAuthUi() {
     if (!settingsDialog.open) settingsDialog.showModal();
   }
 
-  function showBlockingWall(state, onUnlocked) {
+  function showBlockingWall(state, onUnlocked, { requireAdmin = false } = {}) {
     document.body.dataset.authState = 'locked';
     if (!blockingWall) {
       blockingWall = el('div', { class: 'auth-blocking-wall' }, el('div', { class: 'auth-wall-card' }));
@@ -1110,6 +1162,7 @@ export function createAuthUi() {
       state,
       initialTab: 'login',
       blocking: true,
+      requireAdmin,
       onUnlocked: (nextState) => {
         blockingWall?.remove();
         blockingWall = null;
@@ -1179,14 +1232,14 @@ export function createAuthUi() {
     updateSettingsButtonIndicators(state);
   }
 
-  // Used on /c/tDPZmkPxYt3y/, /c/PfiCdzKgbXp_/, /tool/ (direct link protection!)
-  async function guardProtectedToolPage() {
+  // Used on /c/tDPZmkPxYt3y/, /c/PfiCdzKgbXp_/, /tool/, and /admin/ (direct link protection!)
+  async function guardProtectedToolPage({ requireAdmin = false } = {}) {
     bindSettingsButtons();
     watchRecoveryEvent();
     let checkingEl = el('div', { class: 'auth-checking-wall' },
       el('div', { class: 'auth-checking-card' },
         el('span', { class: 'auth-spinner', 'aria-hidden': 'true' }),
-        el('span', { text: 'Đang kiểm tra phiên đăng nhập và xác thực 2FA…' }),
+        el('span', { text: requireAdmin ? 'Đang kiểm tra quyền Quản trị viên & xác thực 2FA…' : 'Đang kiểm tra phiên đăng nhập và xác thực 2FA…' }),
       ),
     );
     document.body.dataset.authState = 'checking';
@@ -1194,7 +1247,7 @@ export function createAuthUi() {
 
     let state;
     try {
-      state = await auth.getState();
+      state = await auth.getState({ requireAdmin });
     } catch (error) {
       checkingEl.remove();
       document.body.dataset.authState = 'locked';
@@ -1211,30 +1264,46 @@ export function createAuthUi() {
         ),
       );
       document.body.prepend(retryWall);
-      return;
+      return null;
     }
     checkingEl.remove();
     checkingEl = null;
     updateSettingsButtonIndicators(state);
 
+    let unlockedState = state;
     if (state.access.status === 'unlocked' || state.access.status === 'bypass') {
       document.body.dataset.authState = 'unlocked';
     } else {
-      await new Promise((resolve) => {
-        showBlockingWall(state, () => resolve());
+      unlockedState = await new Promise((resolve) => {
+        showBlockingWall(state, (next) => resolve(next), { requireAdmin });
       });
+    }
+
+    // Show optional system announcement banner set by Admin on TOEIC tool pages
+    if (!requireAdmin && unlockedState?.appSettings?.announcement) {
+      const main = document.querySelector('main');
+      if (main && !document.querySelector('#site-announcement-banner')) {
+        main.prepend(el('div', {
+          id: 'site-announcement-banner',
+          class: 'auth-notice warn',
+          role: 'status',
+          text: `Thông báo: ${unlockedState.appSettings.announcement}`,
+        }));
+      }
     }
 
     // Re-lock immediately if the user signs out from Settings or another tab!
     auth.onAuthChange(async (event) => {
       if (event === 'SIGNED_OUT') {
-        const next = await auth.getState();
+        const next = await auth.getState({ requireAdmin });
         updateSettingsButtonIndicators(next);
         if (next.access.status !== 'unlocked' && next.access.status !== 'bypass') {
-          showBlockingWall(next);
+          showBlockingWall(next, requireAdmin ? () => location.reload() : undefined, { requireAdmin });
         }
       }
     });
+
+    return unlockedState;
   }
 
   return {

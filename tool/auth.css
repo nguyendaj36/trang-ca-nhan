@@ -314,6 +314,10 @@ dialog.auth-dialog::backdrop {
   align-items: center;
 }
 .auth-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
   padding: 0.6rem 0.95rem;
   border-radius: 0.55rem;
   border: 1px solid #cdd6e0;
@@ -505,4 +509,8 @@ dialog.auth-dialog::backdrop {
   padding-top: 0.6rem;
   border-top: 1px solid #e4e8e3;
   font-size: 0.88rem;
+}
+
+#site-announcement-banner {
+  margin-bottom: 0.9rem;
 }
