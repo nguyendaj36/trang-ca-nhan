@@ -137,33 +137,57 @@ export function describeDevice(ua = typeof navigator !== 'undefined' ? navigator
   return `${os} · ${browser}`;
 }
 
-export function mapAuthError(error) {
+export function mapAuthError(error, lang = getLocalPreferences().language) {
   const raw = typeof error === 'string' ? error : (error?.message || error?.error_description || '');
   const lower = raw.toLowerCase();
-  if (!raw) return 'Đã xảy ra lỗi xác thực. Hãy thử lại.';
-  if (lower.includes('invalid login credentials')) return 'Email hoặc mật khẩu không đúng.';
-  if (lower.includes('email not confirmed')) return 'Email chưa được xác minh. Hãy mở hộp thư bấm liên kết xác nhận rồi đăng nhập lại.';
-  if (lower.includes('user already registered') || lower.includes('already been registered')) return 'Email này đã được đăng ký tài khoản. Hãy chuyển sang đăng nhập.';
+  const isEn = lang === 'en';
+  if (!raw) return isEn ? 'Authentication error. Please try again.' : 'Đã xảy ra lỗi xác thực. Hãy thử lại.';
+  if (lower.includes('invalid login credentials')) {
+    return isEn ? 'Incorrect email or password.' : 'Email hoặc mật khẩu không đúng.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return isEn ? 'Email not confirmed yet. Please check your inbox and confirm first.' : 'Email chưa được xác minh. Hãy mở hộp thư bấm liên kết xác nhận rồi đăng nhập lại.';
+  }
+  if (lower.includes('user already registered') || lower.includes('already been registered')) {
+    return isEn ? 'This email is already registered. Please sign in instead.' : 'Email này đã được đăng ký tài khoản. Hãy chuyển sang đăng nhập.';
+  }
+  if (lower.includes('error sending confirmation email') || lower.includes('error sending magic link') || lower.includes('error sending recovery email') || lower.includes('error sending reauthentication') || lower.includes('error sending email') || lower.includes('error sending invite')) {
+    return isEn
+      ? 'Could not send email from the server. Please ask the administrator to check SMTP settings (App Password without spaces, Port 587/465).'
+      : 'Không gửi được email từ máy chủ. Hãy kiểm tra lại cấu hình Custom SMTP trên Supabase (mật khẩu ứng dụng viết liền bỏ dấu cách, cổng 587 hoặc 465).';
+  }
+  if (lower.includes('email address not authorized')) {
+    return isEn
+      ? 'This email address is not authorized by the default mail server. Enable Custom SMTP in Supabase.'
+      : 'Máy chủ email mặc định không cho phép gửi tới địa chỉ này. Hãy bật Custom SMTP trên Supabase.';
+  }
   if (lower.includes('reauthentication') || lower.includes('nonce') || lower.includes('otp_expired') || lower.includes('token has expired') || lower.includes('invalid token') || lower.includes('token is invalid')) {
-    return 'Mã xác nhận từ email không đúng hoặc đã hết hạn. Hãy bấm gửi lại mã xác nhận email.';
+    return isEn
+      ? 'The email verification code is incorrect or has expired. Please request a new code.'
+      : 'Mã xác nhận từ email không đúng hoặc đã hết hạn. Hãy bấm gửi lại mã xác nhận email.';
   }
   if (lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('for security purposes, you can only request this after')) {
-    return 'Bạn gửi yêu cầu hơi nhanh hoặc vượt giới hạn gửi email của máy chủ. Hãy chờ một lát rồi thử lại.';
+    return isEn
+      ? 'Too many requests or email rate limit reached. Please wait a moment and try again.'
+      : 'Bạn gửi yêu cầu hơi nhanh hoặc vượt giới hạn gửi email của máy chủ. Hãy chờ một lát rồi thử lại.';
   }
   if (lower.includes('same password') || lower.includes('different from the old password')) {
-    return 'Mật khẩu mới cần khác mật khẩu hiện tại.';
+    return isEn ? 'New password must be different from your current password.' : 'Mật khẩu mới cần khác mật khẩu hiện tại.';
   }
   if (lower.includes('weak password') || lower.includes('password should be at least')) {
-    return 'Mật khẩu chưa đủ mạnh. Hãy dùng ít nhất 8 ký tự gồm chữ hoa, chữ thường và số.';
+    return isEn ? 'Password is too weak. Use at least 8 characters with uppercase, lowercase, and a number.' : 'Mật khẩu chưa đủ mạnh. Hãy dùng ít nhất 8 ký tự gồm chữ hoa, chữ thường và số.';
   }
-  if (lower.includes('invalid email') || lower.includes('unable to validate email')) {
-    return 'Địa chỉ email không hợp lệ.';
+  if (lower.includes('invalid email') || lower.includes('unable to validate email') || lower.includes('email address') && lower.includes('invalid')) {
+    return isEn ? 'Invalid email address.' : 'Địa chỉ email không hợp lệ.';
   }
-  if (lower.includes('database error saving new user') || lower.includes('khóa chức năng tạo tài khoản') || lower.includes('chức năng này đang được bảo trì')) {
-    return 'Chức năng này đang được bảo trì!!!';
+  if (lower.includes('signups not allowed') || lower.includes('database error saving new user') || lower.includes('khóa chức năng tạo tài khoản') || lower.includes('chức năng này đang được bảo trì')) {
+    return isEn ? 'This feature is currently under maintenance!!!' : 'Chức năng này đang được bảo trì!!!';
+  }
+  if (lower.includes('user not found')) {
+    return isEn ? 'Account not found for this email.' : 'Không tìm thấy tài khoản tương ứng với email này.';
   }
   if (lower.includes('failed to fetch') || lower.includes('networkerror')) {
-    return 'Không kết nối được tới máy chủ xác thực Supabase. Hãy kiểm tra mạng và cấu hình dự án.';
+    return isEn ? 'Could not reach the Supabase authentication server. Please check your connection.' : 'Không kết nối được tới máy chủ xác thực Supabase. Hãy kiểm tra mạng và cấu hình dự án.';
   }
   return raw;
 }
