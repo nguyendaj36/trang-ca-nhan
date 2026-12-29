@@ -1,7 +1,7 @@
-import { answered, listeningAvailability, listeningUnits, mockQuestions, orderQuestions, parseMinutes, questionBlocks, remainingSeconds, scoreAttempt } from './exam.mjs?v=cde32072f6';
-import { readExamLibrary, readExamJson } from './exam-storage.mjs?v=cde32072f6';
-import { playListening } from './mock-listening.mjs?v=cde32072f6';
-import { showToast } from './toast.mjs?v=cde32072f6';
+import { answered, listeningAvailability, listeningUnits, mockQuestions, orderQuestions, parseMinutes, questionBlocks, remainingSeconds, scoreAttempt } from './exam.mjs?v=3a5ab28039';
+import { readExamLibrary, readExamJson } from './exam-storage.mjs?v=3a5ab28039';
+import { playListening } from './mock-listening.mjs?v=3a5ab28039';
+import { showToast } from './toast.mjs?v=3a5ab28039';
 
 const find = (id) => document.getElementById(id);
 const stateLabels = { correct: 'Đúng', wrong: 'Sai', blank: 'Bỏ trống', ungraded: 'Chưa có đáp án', answered: 'Đã trả lời' };

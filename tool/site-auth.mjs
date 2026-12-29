@@ -1,3 +1,3 @@
-import { createAuthUi } from './auth-ui.mjs?v=cde32072f6';
+import { createAuthUi } from './auth-ui.mjs?v=3a5ab28039';
 
 createAuthUi().initPublicSiteAuth().catch((error) => console.error(error));

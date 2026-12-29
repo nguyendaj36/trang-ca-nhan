@@ -11,9 +11,9 @@ import {
   resolveToolAccess,
   shouldShowToolPreferencesTab,
   validatePasswordStrength,
-} from './auth-core.mjs?v=cde32072f6';
-import { applyAppearanceAndLanguage, t } from './i18n.mjs?v=cde32072f6';
-import { showToast } from './toast.mjs?v=cde32072f6';
+} from './auth-core.mjs?v=3a5ab28039';
+import { applyAppearanceAndLanguage, t } from './i18n.mjs?v=3a5ab28039';
+import { showToast } from './toast.mjs?v=3a5ab28039';
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -1325,7 +1325,10 @@ export function createAuthUi() {
     document.querySelectorAll('a[href]').forEach((link) => {
       let targetUrl;
       try { targetUrl = new URL(link.getAttribute('href'), location.href); } catch { return; }
-      if (targetUrl.origin !== location.origin || !isProtectedPath(targetUrl.pathname)) return;
+      if (targetUrl.origin !== location.origin) return;
+      const isProtected = isProtectedPath(targetUrl.pathname);
+      const isPublicManagedTool = !isProtected && targetUrl.pathname.startsWith('/blockchain');
+      if (!isProtected && !isPublicManagedTool) return;
       if (link.dataset.authGated) return;
       link.dataset.authGated = '1';
       link.addEventListener('click', async (event) => {
@@ -1340,6 +1343,14 @@ export function createAuthUi() {
               : 'toeic';
         const state = await auth.getState({ toolId: targetToolId });
         updateSettingsButtonIndicators(state);
+        if (isPublicManagedTool) {
+          if (state.toolAccess && !state.toolAccess.allowed) {
+            showToast(state.toolAccess.message || 'Công cụ này hiện đang tạm ngưng hoạt động.', 'error');
+            return;
+          }
+          location.href = targetUrl.href;
+          return;
+        }
         if (state.access.status === 'tool_disabled' || state.access.status === 'tool_suspended' || state.access.status === 'tool_hidden') {
           showToast(state.access.reason || 'Công cụ này hiện đang tạm ngưng hoạt động.', 'error');
           return;
@@ -1471,9 +1482,43 @@ export function createAuthUi() {
     return unlockedState;
   }
 
+  // Used on public tools that do NOT require login (e.g. /blockchain/),
+  // while still honoring Admin tool status controls (enabled / suspended / hidden / disabled).
+  async function guardPublicToolPage({ toolId = 'blockchain' } = {}) {
+    applyAppearanceAndLanguage(getLocalPreferences());
+    let state;
+    try {
+      state = await auth.getState({ toolId });
+    } catch {
+      // Fail-open on network errors so a public tool never gets stuck hidden
+      document.body.dataset.authState = 'unlocked';
+      return null;
+    }
+    if (state.toolAccess && !state.toolAccess.allowed) {
+      const blockedStatus = state.toolAccess.status === 'suspended' ? 'tool_suspended' : 'tool_disabled';
+      showBlockingWall({
+        ...state,
+        access: {
+          status: blockedStatus,
+          reason: state.toolAccess.message || (blockedStatus === 'tool_suspended'
+            ? 'Công cụ này hiện đang tạm ngưng hoạt động.'
+            : 'Công cụ này hiện đang tắt.'),
+        },
+      }, null, { requireAdmin: false, toolId });
+      return null;
+    }
+    document.body.dataset.authState = 'unlocked';
+    if (state.toolAccess?.bypassedByAdmin) {
+      const statusWord = state.toolAccess.status === 'suspended' ? 'Đang tạm ngưng' : 'Đang tắt';
+      showToast(`Chế độ Admin: Công cụ này hiện ở trạng thái "${statusWord}" đối với người dùng.`, 'success');
+    }
+    return state;
+  }
+
   return {
     initPublicSiteAuth,
     guardProtectedToolPage,
+    guardPublicToolPage,
     openAuthModal,
     openSettingsModal,
   };

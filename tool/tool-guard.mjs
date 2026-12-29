@@ -1,7 +1,16 @@
-import { detectActiveTool } from './auth-core.mjs?v=cde32072f6';
-import { createAuthUi } from './auth-ui.mjs?v=cde32072f6';
+import { detectActiveTool, isProtectedPath } from './auth-core.mjs?v=3a5ab28039';
+import { createAuthUi } from './auth-ui.mjs?v=3a5ab28039';
 
 if (typeof document !== 'undefined') {
   const toolId = document.body?.dataset?.toolId || detectActiveTool(location.pathname) || 'blockchain';
-  createAuthUi().guardProtectedToolPage({ toolId }).catch((error) => console.error(error));
+  const ui = createAuthUi();
+  const run = isProtectedPath(location.pathname)
+    ? ui.guardProtectedToolPage({ toolId })
+    : ui.guardPublicToolPage({ toolId });
+  run.catch((error) => {
+    console.error(error);
+    if (!isProtectedPath(location.pathname)) {
+      document.body.dataset.authState = 'unlocked';
+    }
+  });
 }

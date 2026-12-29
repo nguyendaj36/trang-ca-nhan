@@ -1,4 +1,4 @@
-import { authConfig } from './auth-config.mjs?v=cde32072f6';
+import { authConfig } from './auth-config.mjs?v=3a5ab28039';
 
 export const DEFAULT_PREFERENCES = {
   language: 'vi',
@@ -428,7 +428,7 @@ export function getAuthService(config = authConfig) {
   async function getClient() {
     if (!isAuthConfigured(config)) return null;
     if (!clientPromise) {
-      clientPromise = import('./vendor/supabase.mjs?v=cde32072f6').then(({ createClient }) => {
+      clientPromise = import('./vendor/supabase.mjs?v=3a5ab28039').then(({ createClient }) => {
         const client = createClient(config.supabaseUrl.trim(), config.supabaseAnonKey.trim(), {
           auth: {
             persistSession: true,

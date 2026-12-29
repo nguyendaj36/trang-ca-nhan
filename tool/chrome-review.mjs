@@ -125,7 +125,7 @@ export async function readChromeReview(url, progress, signal) {
 
 async function parseCapture(capture, signal) {
   if (location.protocol === 'https:') {
-    const { parseToeicCapture } = await import('./vendor/toeic-capture.mjs?v=cde32072f6');
+    const { parseToeicCapture } = await import('./vendor/toeic-capture.mjs?v=3a5ab28039');
     return parseToeicCapture(capture);
   }
   const response = await fetch('/api/toeic-capture', {

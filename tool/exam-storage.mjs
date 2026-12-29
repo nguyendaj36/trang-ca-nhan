@@ -1,5 +1,5 @@
-import { attachedPaths, examToCsv, listeningAvailability, normalizeExam } from './exam.mjs?v=cde32072f6';
-import { renderReview } from './exam-viewer.mjs?v=cde32072f6';
+import { attachedPaths, examToCsv, listeningAvailability, normalizeExam } from './exam.mjs?v=3a5ab28039';
+import { renderReview } from './exam-viewer.mjs?v=3a5ab28039';
 
 const manifest = 'review.json';
 
