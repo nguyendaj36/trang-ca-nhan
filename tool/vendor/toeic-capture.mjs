@@ -10423,7 +10423,7 @@ var OpenElementStack = class {
   get currentTmplContentOrNode() {
     return this._isInTemplate() ? this.treeAdapter.getTemplateContent(this.current) : this.current;
   }
-  constructor(document, treeAdapter, handler) {
+  constructor(document2, treeAdapter, handler) {
     this.treeAdapter = treeAdapter;
     this.handler = handler;
     this.items = [];
@@ -10431,7 +10431,7 @@ var OpenElementStack = class {
     this.stackTop = -1;
     this.tmplCount = 0;
     this.currentTagId = TAG_ID.UNKNOWN;
-    this.current = document;
+    this.current = document2;
   }
   //Index of element
   _indexOf(element) {
@@ -10865,8 +10865,8 @@ var defaultTreeAdapter = {
   getTemplateContent(templateElement) {
     return templateElement.content;
   },
-  setDocumentType(document, name, publicId, systemId) {
-    const doctypeNode = document.childNodes.find((node) => node.nodeName === "#documentType");
+  setDocumentType(document2, name, publicId, systemId) {
+    const doctypeNode = document2.childNodes.find((node) => node.nodeName === "#documentType");
     if (doctypeNode) {
       doctypeNode.name = name;
       doctypeNode.publicId = publicId;
@@ -10879,14 +10879,14 @@ var defaultTreeAdapter = {
         systemId,
         parentNode: null
       };
-      defaultTreeAdapter.appendChild(document, node);
+      defaultTreeAdapter.appendChild(document2, node);
     }
   },
-  setDocumentMode(document, mode) {
-    document.mode = mode;
+  setDocumentMode(document2, mode) {
+    document2.mode = mode;
   },
-  getDocumentMode(document) {
-    return document.mode;
+  getDocumentMode(document2) {
+    return document2.mode;
   },
   detachNode(node) {
     if (node.parentNode) {
@@ -11356,7 +11356,7 @@ var defaultParserOptions = {
   onParseError: null
 };
 var Parser2 = class {
-  constructor(options, document, fragmentContext = null, scriptHandler = null) {
+  constructor(options, document2, fragmentContext = null, scriptHandler = null) {
     this.fragmentContext = fragmentContext;
     this.scriptHandler = scriptHandler;
     this.currentToken = null;
@@ -11381,7 +11381,7 @@ var Parser2 = class {
     if (this.onParseError) {
       this.options.sourceCodeLocationInfo = true;
     }
-    this.document = document !== null && document !== void 0 ? document : this.treeAdapter.createDocument();
+    this.document = document2 !== null && document2 !== void 0 ? document2 : this.treeAdapter.createDocument();
     this.tokenizer = new Tokenizer2(this.options, this);
     this.activeFormattingElements = new FormattingElementList(this.treeAdapter);
     this.fragmentContextID = fragmentContext ? getTagID(this.treeAdapter.getTagName(fragmentContext)) : TAG_ID.UNKNOWN;
@@ -14574,24 +14574,24 @@ var adapter = {
   getTemplateContent(templateElement) {
     return templateElement.children[0];
   },
-  setDocumentType(document, name, publicId, systemId) {
+  setDocumentType(document2, name, publicId, systemId) {
     const data2 = serializeDoctypeContent(name, publicId, systemId);
-    let doctypeNode = document.children.find((node) => isDirective(node) && node.name === "!doctype");
+    let doctypeNode = document2.children.find((node) => isDirective(node) && node.name === "!doctype");
     if (doctypeNode) {
       doctypeNode.data = data2 !== null && data2 !== void 0 ? data2 : null;
     } else {
       doctypeNode = new ProcessingInstruction("!doctype", data2);
-      adapter.appendChild(document, doctypeNode);
+      adapter.appendChild(document2, doctypeNode);
     }
     doctypeNode["x-name"] = name;
     doctypeNode["x-publicId"] = publicId;
     doctypeNode["x-systemId"] = systemId;
   },
-  setDocumentMode(document, mode) {
-    document["x-mode"] = mode;
+  setDocumentMode(document2, mode) {
+    document2["x-mode"] = mode;
   },
-  getDocumentMode(document) {
-    return document["x-mode"];
+  getDocumentMode(document2) {
+    return document2["x-mode"];
   },
   detachNode(node) {
     if (node.parent) {
@@ -14728,6 +14728,28 @@ function renderWithParse5(dom) {
 var parse5 = getParse((content, options, isDocument2, context) => options._useHtmlParser2 ? parseDocument(content, options) : parseWithParse5(content, options, isDocument2, context));
 var load = getLoad(parse5, (dom, options) => options._useHtmlParser2 ? esm_default(dom, options) : renderWithParse5(dom));
 
+// chrome-extension/review-title.mjs
+function readReviewTitle(selectText = (selector) => Array.from(document.querySelectorAll(selector), (node) => node.textContent)) {
+  const sessionTime = /\s+at\s+\d{1,2}\/\d{1,2}\/\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?)?$/iu;
+  const numberedTest = /^Đề (\d{4}) Test (\d+)$/iu;
+  const namedTest = /^Đề (ALL NEW|ACTUAL TESTS?)\s+(?:Test\s+)?(\d+)$/iu;
+  let headingTitle;
+  const headings = 'h1, h2, h3, h4, h5, h6, [role="heading"]';
+  for (const tags of [headings, 'header, [role="banner"], div, span, p, strong, b, title']) {
+    const selector = `:is(${tags}):not(app-review-question-list *):not(:has(app-review-question-list))`;
+    for (const text3 of selectText(selector)) {
+      if (text3.length > 300) continue;
+      const name = text3.normalize("NFC").trim().replace(/\s+/gu, " ").replace(sessionTime, "");
+      const test = name.match(numberedTest);
+      if (test) return `\u0110\u1EC1 ${test[1]} Test ${test[2]}`;
+      const named = name.match(namedTest);
+      if (named) return /^ALL NEW$/iu.test(named[1]) ? `\u0110\u1EC1 ALL NEW Test ${named[2]}` : `\u0110\u1EC1 ACTUAL TEST ${named[2]}`;
+      if (tags === headings && /^Đề /iu.test(name)) headingTitle ??= name;
+    }
+  }
+  return headingTitle ?? "B\xE0i t\u1EADp TOEIC";
+}
+
 // tools/parse-review-archive.mjs
 var blockTags = /* @__PURE__ */ new Set(["div", "figure", "figcaption", "h2", "h3", "h4", "h5", "li", "p", "tr", "ul", "ol"]);
 var optionPattern = /^\(([A-D])\)\s*(.*)$/iu;
@@ -14798,7 +14820,7 @@ function parseReviewArchive(html3) {
   if (list.length !== 1 || !Number.isInteger(part) || part < 1 || part > 7) {
     throw new Error("B\u1EA3n l\u01B0u c\u1EA7n ch\u1EE9a m\u1ED9t Part \u0111\xE3 m\u1EDF \u1EDF trang xem l\u1EA1i TOEIC Th\u1EA7y Long.");
   }
-  const title = $2("h1, h2, h3").map((_, item) => $2(item).text().trim()).get().find((value) => /^Đề\s/u.test(value))?.replace(/\s+at\s+\d{1,2}\/\d{1,2}\/\d{4}.*$/i, "") ?? "B\xE0i t\u1EADp TOEIC";
+  const title = readReviewTitle((selector) => $2(selector).map((_, item) => $2(item).text()).get());
   const questions = [];
   const groups = [];
   for (const element of list.find("app-review-group-card")) {

@@ -2,6 +2,7 @@ import { extractExercises, exercisesToCsv } from './extract.mjs';
 import { examToCsv, listeningAvailability, normalizeExam } from './exam.mjs';
 import { examFolderName, prepareExamFolder, saveExamFolder } from './exam-storage.mjs';
 import { createPractice } from './practice.mjs';
+import { createBatchToeic } from './batch-toeic.mjs';
 import { isToeicReview } from './source.mjs';
 import { readChromeReview } from './chrome-review.mjs';
 
@@ -32,11 +33,21 @@ const hosted = location.protocol === 'https:';
 const windowsSave = !hosted && (navigator.userAgentData?.platform ?? navigator.platform).startsWith('Win');
 const canPickDirectory = typeof window.showDirectoryPicker === 'function';
 const collectView = document.querySelector('#collect-view');
+const batchView = document.querySelector('#batch-view');
 const practiceView = document.querySelector('#practice-view');
 const collectTab = document.querySelector('#collect-tab');
+const batchTab = document.querySelector('#batch-tab');
 const practiceTab = document.querySelector('#practice-tab');
 const viewPaths = practiceTab.hash ? null : { collect: collectTab.pathname, practice: practiceTab.pathname };
 const practice = createPractice();
+async function downloadHostedExtension() {
+  const { hostedExtension } = await import('./hosted-extension.mjs');
+  downloadFile('tien-ich-toeic-online.zip', hostedExtension(new URL('./', import.meta.url), viewPaths), 'application/zip');
+}
+if (batchTab && batchView) {
+  batchTab.hidden = false;
+  createBatchToeic({ onDownloadExtension: hosted ? downloadHostedExtension : null });
+}
 const collectionButtons = [fetchButton, webExample, offlineExample];
 const saveButtons = [saveButton, zipButton, csvButton, jsonButton];
 const previewUrls = new Map();
@@ -54,29 +65,44 @@ if (hosted) {
 
 function switchView() {
   const directory = location.pathname.replace(/\/(?:index\.html)?$/, '') + '/';
-  const active = location.hash === '#lam-test' || (location.hash !== '#lay-de' && directory === viewPaths?.practice);
+  const mode = batchView && location.hash === '#hang-loat'
+    ? 'batch'
+    : (location.hash === '#lam-test' || (location.hash !== '#lay-de' && directory === viewPaths?.practice))
+      ? 'practice'
+      : 'collect';
   if (viewPaths) {
-    const path = active ? viewPaths.practice : viewPaths.collect;
-    if (location.pathname !== path || location.hash === '#lay-de' || location.hash === '#lam-test') {
+    const path = mode === 'practice' ? viewPaths.practice : viewPaths.collect;
+    if (mode === 'batch') {
+      if (location.pathname !== path || location.hash !== '#hang-loat') {
+        history.replaceState(null, '', path + location.search + '#hang-loat');
+      }
+    } else if (location.pathname !== path || location.hash === '#lay-de' || location.hash === '#lam-test' || location.hash === '#hang-loat') {
       history.replaceState(null, '', path + location.search);
     }
-    document.title = (active ? practiceTab : collectTab).textContent;
+    const activeTab = mode === 'practice' ? practiceTab : mode === 'batch' ? batchTab : collectTab;
+    document.title = activeTab.textContent;
   }
-  collectView.hidden = active;
-  practiceView.hidden = !active;
+  collectView.hidden = mode !== 'collect';
+  if (batchView) batchView.hidden = mode !== 'batch';
+  practiceView.hidden = mode !== 'practice';
   collectTab.removeAttribute('aria-current');
+  batchTab?.removeAttribute('aria-current');
   practiceTab.removeAttribute('aria-current');
-  (active ? practiceTab : collectTab).setAttribute('aria-current', 'page');
-  if (!active) practice.pauseMedia();
+  const currentTab = mode === 'practice' ? practiceTab : mode === 'batch' ? batchTab : collectTab;
+  currentTab?.setAttribute('aria-current', 'page');
+  if (mode !== 'practice') practice.pauseMedia();
 }
 
 if (viewPaths) {
   // Switch views in the same document so a timed attempt survives tab navigation.
-  for (const tab of [collectTab, practiceTab]) {
+  for (const tab of [collectTab, batchTab, practiceTab].filter(Boolean)) {
     tab.addEventListener('click', (event) => {
       if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      if (location.pathname !== tab.pathname) history.pushState(null, '', tab.pathname + location.search);
+      const target = tab === batchTab
+        ? viewPaths.collect + location.search + '#hang-loat'
+        : tab.pathname + location.search;
+      if (location.pathname + location.search + location.hash !== target) history.pushState(null, '', target);
       switchView();
     });
   }
@@ -347,8 +373,7 @@ offlineExample.addEventListener('click', () => {
 hostedExtensionButton.addEventListener('click', async () => {
   hostedExtensionButton.disabled = true;
   try {
-    const { hostedExtension } = await import('./hosted-extension.mjs');
-    downloadFile('tien-ich-toeic-online.zip', hostedExtension(new URL('./', import.meta.url), viewPaths), 'application/zip');
+    await downloadHostedExtension();
   } catch (error) {
     showFetchStatus(error.message, true);
   } finally {

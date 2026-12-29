@@ -13,6 +13,7 @@
     <nav class="app-nav" aria-label="Công cụ">
       <a id="catalog-link" href="/cong-cu/">← Công cụ</a>
       <a href="/c/tDPZmkPxYt3y/" id="collect-tab">Lấy và lưu đề</a>
+      <a href="/c/tDPZmkPxYt3y/#hang-loat" id="batch-tab">Lấy hàng loạt</a>
       <a href="/c/PfiCdzKgbXp_/" id="practice-tab" aria-current="page">Luyện đề</a>
     </nav>
     <div id="collect-view" class="app-view" hidden="">
@@ -67,10 +68,85 @@
     </section>
     </div>
 
+    <div id="batch-view" class="app-view" hidden="">
+      <section class="source-panel" aria-labelledby="batch-title">
+        <h1 id="batch-title">Lấy hàng loạt đề TOEIC</h1>
+        <p>Tự động quét toàn bộ đề trên study.thaylongtoeic.com, bỏ qua đề đã có trên máy, tạo lượt thi, chờ nộp bài, mở giải thích chi tiết và lưu từng đề vào thư mục.</p>
+
+        <form id="batch-setup-form" class="batch-setup-form">
+          <div class="batch-field">
+            <label for="batch-parent-path">Thư mục lưu đề</label>
+            <div class="input-row">
+              <input id="batch-parent-path" type="text" placeholder="Ví dụ: E:\Learn English\toeic\test" autocomplete="off" spellcheck="false">
+              <button type="button" id="batch-choose-folder">Chọn thư mục…</button>
+            </div>
+          </div>
+
+          <div class="batch-config-row">
+            <div class="batch-field">
+              <label for="batch-code">Mã học viên (cho đề "Cho học viên")</label>
+              <input id="batch-code" type="text" placeholder="Ví dụ: THUHUONG_A96" autocomplete="off" spellcheck="false" maxlength="64">
+            </div>
+            <div class="batch-field batch-wait-field">
+              <label for="batch-wait-seconds">Chờ trước khi nộp (giây)</label>
+              <input id="batch-wait-seconds" type="number" min="0" max="60" step="1" value="5">
+            </div>
+          </div>
+
+          <label class="checkbox batch-checkbox" for="batch-reuse-completed">
+            <input type="checkbox" id="batch-reuse-completed" checked="">
+            <span>Tận dụng lượt thi đã hoàn thành trước đó (nếu có) để bỏ qua bước tạo lượt thi mới</span>
+          </label>
+
+          <div class="batch-setup-actions">
+            <button type="submit" id="batch-scan" class="primary">Quét danh sách đề</button>
+            <button type="button" id="batch-recheck-folder">Kiểm tra lại thư mục</button>
+            <button type="button" id="batch-hosted-extension" hidden="">Tải tiện ích Chrome</button>
+          </div>
+          <p id="batch-scan-feedback" class="source-feedback" role="status" hidden=""></p>
+        </form>
+      </section>
+
+      <section class="results-panel" aria-labelledby="batch-list-title">
+        <div class="results-header">
+          <h2 id="batch-list-title">Danh sách đề</h2>
+          <div class="actions">
+            <button type="button" id="batch-start" class="primary" disabled="">Bắt đầu tải</button>
+            <button type="button" id="batch-stop" disabled="">Dừng</button>
+            <button type="button" id="batch-retry-failed" hidden="">Thử lại đề lỗi</button>
+          </div>
+        </div>
+        <p id="batch-summary" class="status" role="status">Bấm "Quét danh sách đề" để lấy toàn bộ đề từ study.thaylongtoeic.com.</p>
+        <p id="batch-run-feedback" class="inline-feedback" role="status" hidden=""></p>
+
+        <div id="batch-progress-box" class="batch-progress-box" hidden="">
+          <p id="batch-progress-text" class="batch-progress-text" role="status"></p>
+          <progress id="batch-progress-bar" max="100" value="0"></progress>
+          <p id="batch-current-step" class="inline-feedback" role="status"></p>
+        </div>
+
+        <div id="batch-categories" class="batch-categories" hidden=""></div>
+
+        <div class="batch-toolbar">
+          <label class="checkbox" for="batch-only-missing">
+            <input type="checkbox" id="batch-only-missing">
+            <span>Chỉ hiện đề chưa tải</span>
+          </label>
+          <div class="actions">
+            <button type="button" id="batch-select-missing" disabled="">Chọn tất cả chưa tải</button>
+            <button type="button" id="batch-select-visible" disabled="">Chọn mục đang lọc</button>
+            <button type="button" id="batch-clear-selection" disabled="">Bỏ chọn tất cả</button>
+          </div>
+        </div>
+
+        <ul id="batch-list" class="batch-list" hidden=""></ul>
+      </section>
+    </div>
+
     <div id="practice-view" class="app-view">
       <section class="source-panel practice-intro" aria-labelledby="practice-title">
         <h1 id="practice-title">Luyện đề</h1>
-        <p>Làm cả đề hoặc chọn những Part bạn muốn luyện.</p>
+        <p>Chọn đề đã lưu để ôn từng Part hoặc thi thử cả đề.</p>
       </section>
       <section id="practice-setup" class="results-panel" aria-labelledby="setup-title">
         <h2 id="setup-title">Thiết lập bài làm</h2>
@@ -87,16 +163,30 @@
         </div>
         <p id="setup-feedback" class="inline-feedback" role="status"></p>
         <form id="start-test" class="start-form">
+          <fieldset id="mode-picker" class="mode-picker">
+            <legend>Chế độ làm bài</legend>
+            <div class="mode-options">
+              <label><input type="radio" name="mode" value="study" checked="">
+                <span><strong>Ôn tập</strong>Chọn Part, nghe từng câu hoặc đoạn hội thoại bao nhiêu lần tùy ý.</span>
+              </label>
+              <label><input type="radio" name="mode" value="mock">
+                <span><strong>Thi thử</strong>Làm cả đề. Câu hoặc nhóm câu được đảo trong từng Part. Phần nghe tự phát một lượt, sau đó chuyển sang Reading.</span>
+              </label>
+            </div>
+          </fieldset>
           <fieldset id="part-picker" class="part-picker" hidden="">
             <legend>Chọn Part muốn làm</legend>
             <label class="checkbox"><input type="checkbox" id="all-parts"> Chọn tất cả</label>
             <div id="part-options" class="part-options"></div>
             <p id="selection-summary" class="inline-feedback" role="status"></p>
           </fieldset>
-          <label for="minutes">Thời gian làm bài (phút)</label>
-          <input id="minutes" type="number" min="1" max="600" step="1" value="120" required="">
-          <label class="checkbox" for="shuffle"><input type="checkbox" id="shuffle"> Trộn thứ tự câu hoặc nhóm câu trong từng Part</label>
-          <button type="submit" id="start-button" class="primary" disabled="">Bắt đầu làm bài</button>
+          <div id="study-options">
+            <label for="minutes">Thời gian ôn tập (phút)</label>
+            <input id="minutes" type="number" min="1" max="600" step="1" value="120" required="">
+            <label class="checkbox" for="shuffle"><input type="checkbox" id="shuffle"> Trộn thứ tự câu hoặc nhóm câu trong từng Part</label>
+          </div>
+          <p id="mock-summary" class="inline-feedback" role="status" hidden=""></p>
+          <button type="submit" id="start-button" class="primary" disabled="">Bắt đầu ôn tập</button>
         </form>
       </section>
       <section id="practice-board" class="results-panel practice-board" aria-labelledby="active-title" hidden="">
@@ -108,6 +198,7 @@
             <button type="button" id="retry-test" hidden="">Thiết lập lượt mới</button>
           </div>
         </header>
+        <p id="listening-status" class="listening-status" role="status" hidden=""></p>
         <p id="grade-feedback" class="grade-summary" role="status" hidden=""></p>
         <nav id="part-nav" class="part-nav" aria-label="Các Part"></nav>
         <div class="test-layout">
