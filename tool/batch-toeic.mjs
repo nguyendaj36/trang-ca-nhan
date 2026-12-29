@@ -1,5 +1,6 @@
 import { listeningAvailability, normalizeExam } from './exam.mjs';
 import { auditSavedExam, examFolderName, replaceExamFolder, saveExamFolder } from './exam-storage.mjs';
+import { getLocalPreferences } from './auth-core.mjs';
 import { prepareChromeToeicReview, readChromeReview, scanChromeToeicCatalog } from './chrome-review.mjs';
 
 const STORAGE_KEYS = {
@@ -1219,8 +1220,9 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
         : `✓ ${noticeHeading} (${totalWritten} đề)`;
 
       if (!wasAborted) {
-        playCompletionChime(failedCount > 0 || Boolean(stoppedEarlyReason));
-        showDesktopNotification(noticeHeading, noticeDetail);
+        const userPrefs = getLocalPreferences();
+        if (userPrefs.playCompletionChime !== false) playCompletionChime(failedCount > 0 || Boolean(stoppedEarlyReason));
+        if (userPrefs.desktopNotifications !== false) showDesktopNotification(noticeHeading, noticeDetail);
         if (doneDialog && doneTitle && doneSummary) {
           doneTitle.textContent = noticeHeading;
           doneSummary.textContent = noticeDetail;

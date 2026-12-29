@@ -21,7 +21,7 @@ a:focus-visible { outline: 3px solid var(--rust); outline-offset: 5px; }
 .mast, footer { display: flex; align-items: center; gap: 2rem; }
 .mast { min-height: 4.8rem; border-bottom: 1px solid var(--ink); }
 .brand { display: inline-flex; align-items: center; gap: .65rem; margin-right: auto; font-weight: 750; font-size: 1.17rem; letter-spacing: -.045em; }
-.mast nav { display: flex; gap: 1.4rem; }
+.mast nav { display: flex; align-items: center; gap: 1.4rem; }
 .mast nav a, .profile { padding-block: .6rem; font-weight: 600; font-size: .92rem; }
 nav a[aria-current], .text-link { text-decoration: underline; text-underline-offset: .4em; text-decoration-color: var(--rust); }
 nav a:hover, .profile:hover, footer a:hover, .text-link:hover { color: var(--rust); }

@@ -3,8 +3,11 @@ import { examToCsv, listeningAvailability, normalizeExam } from './exam.mjs';
 import { examFolderName, prepareExamFolder, saveExamFolder } from './exam-storage.mjs';
 import { createPractice } from './practice.mjs';
 import { createBatchToeic } from './batch-toeic.mjs';
+import { createAuthUi } from './auth-ui.mjs';
 import { isToeicReview } from './source.mjs';
 import { readChromeReview } from './chrome-review.mjs';
+
+createAuthUi().guardProtectedToolPage().catch((error) => console.error(error));
 
 const sampleUrl = 'https://www.grammar-quizzes.com/presten5b.html';
 const form = document.querySelector('#source-form');
