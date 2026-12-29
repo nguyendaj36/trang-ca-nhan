@@ -1,8 +1,8 @@
-import { listeningAvailability, normalizeExam } from './exam.mjs';
-import { auditSavedExam, examFolderName, replaceExamFolder, saveExamFolder } from './exam-storage.mjs';
-import { getLocalPreferences } from './auth-core.mjs';
-import { showToast } from './toast.mjs';
-import { prepareChromeToeicReview, readChromeReview, scanChromeToeicCatalog } from './chrome-review.mjs';
+import { listeningAvailability, normalizeExam } from './exam.mjs?v=cbd37085dc';
+import { auditSavedExam, examFolderName, replaceExamFolder, saveExamFolder } from './exam-storage.mjs?v=cbd37085dc';
+import { getLocalPreferences } from './auth-core.mjs?v=cbd37085dc';
+import { showToast } from './toast.mjs?v=cbd37085dc';
+import { prepareChromeToeicReview, readChromeReview, scanChromeToeicCatalog } from './chrome-review.mjs?v=cbd37085dc';
 
 const STORAGE_KEYS = {
   parent: 'toeic-batch-parent-path',

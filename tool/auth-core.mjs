@@ -1,4 +1,4 @@
-import { authConfig } from './auth-config.mjs';
+import { authConfig } from './auth-config.mjs?v=cbd37085dc';
 
 export const DEFAULT_PREFERENCES = {
   language: 'vi',
@@ -149,9 +149,9 @@ export function isProtectedPath(pathname, config = authConfig) {
 
 export function detectActiveTool(pathname, config = authConfig) {
   const dir = normalizeDirectoryPath(pathname);
-  if (isProtectedPath(dir, config)) return 'toeic';
   if (dir === '/admin/' || dir.startsWith('/admin/')) return 'admin';
   if (dir === '/blockchain/' || dir.startsWith('/blockchain/')) return 'blockchain';
+  if (isProtectedPath(dir, config)) return 'toeic';
   return null;
 }
 
@@ -413,7 +413,7 @@ export function getAuthService(config = authConfig) {
   async function getClient() {
     if (!isAuthConfigured(config)) return null;
     if (!clientPromise) {
-      clientPromise = import('./vendor/supabase.mjs').then(({ createClient }) => {
+      clientPromise = import('./vendor/supabase.mjs?v=cbd37085dc').then(({ createClient }) => {
         const client = createClient(config.supabaseUrl.trim(), config.supabaseAnonKey.trim(), {
           auth: {
             persistSession: true,

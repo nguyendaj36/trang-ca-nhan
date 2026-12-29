@@ -1,4 +1,4 @@
-import { csvFromRows } from './extract.mjs';
+import { csvFromRows } from './extract.mjs?v=cbd37085dc';
 
 const text = (value) => typeof value === 'string' ? value.trim() : '';
 const number = (value, fallback) => Number.isSafeInteger(value) && value > 0 ? value : fallback;

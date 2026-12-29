@@ -1,7 +1,7 @@
-import { EVENT_LABELS, getAuthService } from './auth-core.mjs';
-import { createAuthUi } from './auth-ui.mjs';
-import { onUiPreferencesChange, t } from './i18n.mjs';
-import { showToast } from './toast.mjs';
+import { EVENT_LABELS, getAuthService } from './auth-core.mjs?v=cbd37085dc';
+import { createAuthUi } from './auth-ui.mjs?v=cbd37085dc';
+import { onUiPreferencesChange, t } from './i18n.mjs?v=cbd37085dc';
+import { showToast } from './toast.mjs?v=cbd37085dc';
 
 const AUDIT_ACTION_LABELS = {
   update_user: 'Cập nhật tài khoản người dùng',
@@ -386,30 +386,30 @@ async function initAdminDashboard() {
       recentLogins.length === 0
         ? el('p', { class: 'admin-muted', text: 'Chưa có lịch sử đăng nhập nào được ghi nhận.' })
         : el('ul', { class: 'admin-feed' },
-            ...recentLogins.map((row) => {
-              const tone = row.status === 'failure' ? 'err' : row.status === 'warning' ? 'warn' : 'ok';
-              const statusText = row.status === 'failure' ? 'Thất bại' : row.status === 'warning' ? 'Cảnh báo' : 'Thành công';
-              return el('li', { class: 'admin-feed-item' },
-                el('div', { class: 'admin-feed-main' },
-                  el('strong', { text: `${row.email || 'Người dùng'} · ${EVENT_LABELS[row.event_type] || row.event_type}` }),
-                  el('span', { class: 'admin-feed-sub', text: [formatDateTime(row.created_at), row.device, row.detail].filter(Boolean).join(' · ') }),
-                ),
-                el('span', { class: `adm-badge ${tone}`, text: statusText }),
-              );
-            }),
-          ),
+          ...recentLogins.map((row) => {
+            const tone = row.status === 'failure' ? 'err' : row.status === 'warning' ? 'warn' : 'ok';
+            const statusText = row.status === 'failure' ? 'Thất bại' : row.status === 'warning' ? 'Cảnh báo' : 'Thành công';
+            return el('li', { class: 'admin-feed-item' },
+              el('div', { class: 'admin-feed-main' },
+                el('strong', { text: `${row.email || 'Người dùng'} · ${EVENT_LABELS[row.event_type] || row.event_type}` }),
+                el('span', { class: 'admin-feed-sub', text: [formatDateTime(row.created_at), row.device, row.detail].filter(Boolean).join(' · ') }),
+              ),
+              el('span', { class: `adm-badge ${tone}`, text: statusText }),
+            );
+          }),
+        ),
       el('h3', { text: 'Thao tác quản trị gần nhất' }),
       recentAudits.length === 0
         ? el('p', { class: 'admin-muted', text: 'Chưa có thao tác quản trị nào được ghi nhận.' })
         : el('ul', { class: 'admin-feed' },
-            ...recentAudits.map((row) => el('li', { class: 'admin-feed-item' },
-              el('div', { class: 'admin-feed-main' },
-                el('strong', { text: `${AUDIT_ACTION_LABELS[row.action] || row.action}${row.target_email ? ` (${row.target_email})` : ''}` }),
-                el('span', { class: 'admin-feed-sub', text: [formatDateTime(row.created_at), row.admin_email, row.detail].filter(Boolean).join(' · ') }),
-              ),
-              el('span', { class: 'adm-badge admin', text: 'Admin' }),
-            )),
-          ),
+          ...recentAudits.map((row) => el('li', { class: 'admin-feed-item' },
+            el('div', { class: 'admin-feed-main' },
+              el('strong', { text: `${AUDIT_ACTION_LABELS[row.action] || row.action}${row.target_email ? ` (${row.target_email})` : ''}` }),
+              el('span', { class: 'admin-feed-sub', text: [formatDateTime(row.created_at), row.admin_email, row.detail].filter(Boolean).join(' · ') }),
+            ),
+            el('span', { class: 'adm-badge admin', text: 'Admin' }),
+          )),
+        ),
     );
 
     panel.append(kpiGrid, el('div', { class: 'admin-overview-grid' }, policyCard, activityCard));
@@ -619,22 +619,22 @@ async function initAdminDashboard() {
 
         const quickApproveBtn = (!u.is_banned && !u.is_approved)
           ? el('button', {
-              type: 'button',
-              class: 'admin-mini-btn ok',
-              text: 'Duyệt ngay',
-              onclick: async (ev) => {
-                const btn = ev.currentTarget;
-                btn.disabled = true;
-                try {
-                  await auth.adminUpdateUser({ userId: u.id, isApproved: true });
-                  showToast(`Đã phê duyệt tài khoản ${u.email}.`, 'success');
-                  await refreshAllData();
-                } catch (error) {
-                  showToast(error.message, 'error');
-                  renderUsers();
-                }
-              },
-            })
+            type: 'button',
+            class: 'admin-mini-btn ok',
+            text: 'Duyệt ngay',
+            onclick: async (ev) => {
+              const btn = ev.currentTarget;
+              btn.disabled = true;
+              try {
+                await auth.adminUpdateUser({ userId: u.id, isApproved: true });
+                showToast(`Đã phê duyệt tài khoản ${u.email}.`, 'success');
+                await refreshAllData();
+              } catch (error) {
+                showToast(error.message, 'error');
+                renderUsers();
+              }
+            },
+          })
           : null;
 
         tbody.append(
@@ -888,17 +888,17 @@ async function initAdminDashboard() {
 
       const userChip = state.logUserFilter
         ? el('span', { class: 'admin-filter-chip' },
-            el('span', { text: `Đang lọc: ${state.logUserFilter.email}` }),
-            el('button', {
-              type: 'button',
-              'aria-label': 'Bỏ lọc người dùng',
-              text: '×',
-              onclick: async () => {
-                state.logUserFilter = null;
-                await loadLogs();
-              },
-            }),
-          )
+          el('span', { text: `Đang lọc: ${state.logUserFilter.email}` }),
+          el('button', {
+            type: 'button',
+            'aria-label': 'Bỏ lọc người dùng',
+            text: '×',
+            onclick: async () => {
+              state.logUserFilter = null;
+              await loadLogs();
+            },
+          }),
+        )
         : null;
 
       const reloadBtn = el('button', {

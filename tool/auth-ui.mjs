@@ -11,9 +11,9 @@ import {
   resolveToolAccess,
   shouldShowToolPreferencesTab,
   validatePasswordStrength,
-} from './auth-core.mjs';
-import { applyAppearanceAndLanguage, t } from './i18n.mjs';
-import { showToast } from './toast.mjs';
+} from './auth-core.mjs?v=cbd37085dc';
+import { applyAppearanceAndLanguage, t } from './i18n.mjs?v=cbd37085dc';
+import { showToast } from './toast.mjs?v=cbd37085dc';
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -154,7 +154,7 @@ export function createAuthUi() {
     }
   }
 
-  function buildAuthContent(container, { state, initialTab = 'login', blocking = false, requireAdmin = false, onUnlocked, onClose }) {
+  function buildAuthContent(container, { state, initialTab = 'login', blocking = false, requireAdmin = false, toolId = null, onUnlocked, onClose }) {
     let view = initialTab;
     let currentState = state;
     let pendingVerifyEmail = '';
@@ -181,7 +181,7 @@ export function createAuthUi() {
     else view = syncViewFromStatus(currentState.access.status) ?? initialTab;
 
     async function refreshAndRoute() {
-      currentState = await auth.getState({ requireAdmin });
+      currentState = await auth.getState({ requireAdmin, toolId });
       updateSettingsButtonIndicators(currentState);
       if (currentState.access.status === 'unlocked') {
         onUnlocked?.(currentState);
@@ -644,8 +644,8 @@ export function createAuthUi() {
     render();
   }
 
-  async function openAuthModal({ initialTab = 'login', requireAdmin = false, onUnlocked } = {}) {
-    const state = await auth.getState({ requireAdmin });
+  async function openAuthModal({ initialTab = 'login', requireAdmin = false, toolId = null, onUnlocked } = {}) {
+    const state = await auth.getState({ requireAdmin, toolId });
     updateSettingsButtonIndicators(state);
     if (initialTab !== 'recovery' && state.access.status === 'unlocked') {
       onUnlocked?.(state);
@@ -660,6 +660,7 @@ export function createAuthUi() {
       initialTab,
       blocking: false,
       requireAdmin,
+      toolId,
       onClose: () => authDialog.close(),
       onUnlocked: (nextState) => {
         authDialog.close();
@@ -1183,7 +1184,7 @@ export function createAuthUi() {
     if (!settingsDialog.open) settingsDialog.showModal();
   }
 
-  function showBlockingWall(state, onUnlocked, { requireAdmin = false } = {}) {
+  function showBlockingWall(state, onUnlocked, { requireAdmin = false, toolId = null } = {}) {
     document.body.dataset.authState = 'locked';
     if (!blockingWall) {
       blockingWall = el('div', { class: 'auth-blocking-wall' }, el('div', { class: 'auth-wall-card' }));
@@ -1195,6 +1196,7 @@ export function createAuthUi() {
       initialTab: 'login',
       blocking: true,
       requireAdmin,
+      toolId,
       onUnlocked: (nextState) => {
         blockingWall?.remove();
         blockingWall = null;
@@ -1295,7 +1297,11 @@ export function createAuthUi() {
       link.addEventListener('click', async (event) => {
         if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        const targetToolId = targetUrl.pathname.includes('PfiCdzKgbXp_') ? 'toeic_practice' : 'toeic';
+        const targetToolId = targetUrl.pathname.startsWith('/blockchain')
+          ? 'blockchain'
+          : targetUrl.pathname.includes('PfiCdzKgbXp_')
+            ? 'toeic_practice'
+            : 'toeic';
         const state = await auth.getState({ toolId: targetToolId });
         updateSettingsButtonIndicators(state);
         if (state.access.status === 'tool_disabled' || state.access.status === 'tool_hidden') {
@@ -1308,6 +1314,7 @@ export function createAuthUi() {
         }
         await openAuthModal({
           initialTab: 'login',
+          toolId: targetToolId,
           onUnlocked: () => { location.href = targetUrl.href; },
         });
       });
@@ -1344,18 +1351,21 @@ export function createAuthUi() {
     applyCatalogToolVisibility(state);
   }
 
-  // Used on /c/tDPZmkPxYt3y/, /c/PfiCdzKgbXp_/, /tool/, and /admin/ (direct link protection!)
-  async function guardProtectedToolPage({ requireAdmin = false } = {}) {
+  // Used on /c/tDPZmkPxYt3y/, /c/PfiCdzKgbXp_/, /tool/, /blockchain/, and /admin/ (direct link protection!)
+  async function guardProtectedToolPage({ requireAdmin = false, toolId = null } = {}) {
     applyAppearanceAndLanguage(getLocalPreferences());
     bindSettingsButtons();
     watchRecoveryEvent();
     const activeToolId = requireAdmin
       ? null
-      : (location.pathname.includes('PfiCdzKgbXp_')
-        ? 'toeic_practice'
-        : location.hash === '#hang-loat'
-          ? 'toeic_batch'
-          : 'toeic');
+      : (toolId
+        || (location.pathname.startsWith('/blockchain')
+          ? 'blockchain'
+          : location.pathname.includes('PfiCdzKgbXp_')
+            ? 'toeic_practice'
+            : location.hash === '#hang-loat'
+              ? 'toeic_batch'
+              : 'toeic'));
     let checkingEl = el('div', { class: 'auth-checking-wall' },
       el('div', { class: 'auth-checking-card' },
         el('span', { class: 'auth-spinner', 'aria-hidden': 'true' }),
@@ -1395,16 +1405,15 @@ export function createAuthUi() {
       document.body.dataset.authState = 'unlocked';
     } else {
       unlockedState = await new Promise((resolve) => {
-        showBlockingWall(state, (next) => resolve(next), { requireAdmin });
+        showBlockingWall(state, (next) => resolve(next), { requireAdmin, toolId: activeToolId });
       });
     }
 
     // Apply TOEIC sub-tool visibility (batch / practice) and Admin preview notice
     if (!requireAdmin && unlockedState) {
-      applyToeicSubToolControls(unlockedState);
+      if (activeToolId !== 'blockchain') applyToeicSubToolControls(unlockedState);
       if (unlockedState.toolAccess?.bypassedByAdmin) {
-        const label = unlockedState.toolAccess.status === 'hidden' ? 'Đang ẩn' : 'Đang tắt';
-        showToast(`Chế độ Admin: Công cụ này hiện ở trạng thái "${label}" đối với người dùng.`, 'success');
+        showToast('Chế độ Admin: Công cụ này hiện ở trạng thái "Đang tắt" đối với người dùng.', 'success');
       }
       if (unlockedState.appSettings?.announcement) {
         showToast(`Thông báo: ${unlockedState.appSettings.announcement}`, 'success');
@@ -1414,10 +1423,10 @@ export function createAuthUi() {
     // Re-lock immediately if the user signs out from Settings or another tab!
     auth.onAuthChange(async (event) => {
       if (event === 'SIGNED_OUT') {
-        const next = await auth.getState({ requireAdmin });
+        const next = await auth.getState({ requireAdmin, toolId: activeToolId });
         updateSettingsButtonIndicators(next);
         if (next.access.status !== 'unlocked' && next.access.status !== 'bypass') {
-          showBlockingWall(next, requireAdmin ? () => location.reload() : undefined, { requireAdmin });
+          showBlockingWall(next, requireAdmin ? () => location.reload() : undefined, { requireAdmin, toolId: activeToolId });
         }
       }
     });

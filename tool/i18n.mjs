@@ -1,4 +1,4 @@
-import { getLocalPreferences } from './auth-core.mjs';
+import { getLocalPreferences } from './auth-core.mjs?v=cbd37085dc';
 
 const STRINGS = {
   vi: {
