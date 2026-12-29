@@ -15,6 +15,59 @@ function normalizeKey(value) {
     : '';
 }
 
+export function formatBatchExamName(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .normalize('NFC')
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .replace(/^đề\s+/iu, 'Đề ')
+    .replace(/(?<!ACTUAL\s)\btest\s+(\d+)$/iu, 'Test $1')
+    .replace(/[. ]+$/u, '')
+    .slice(0, 100);
+}
+
+export function isDuplicateSaveError(error) {
+  return Boolean(error && typeof error.message === 'string' && /đã có tệp hoặc thư mục mang tên này|đã có dữ liệu/iu.test(error.message));
+}
+
+function playCompletionChime(hasErrors = false) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = hasErrors ? [523.25, 440] : [523.25, 659.25, 783.99];
+    const start = ctx.currentTime + 0.03;
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const t = start + idx * 0.14;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.14, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.35);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 1200);
+  } catch {}
+}
+
+function showDesktopNotification(title, body) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const notice = new Notification(title, { body, icon: new URL('./favicon.svg', import.meta.url).href });
+    notice.onclick = () => {
+      window.focus();
+      notice.close();
+    };
+  } catch {}
+}
+
 function sleepAbortable(ms, signal) {
   if (signal?.aborted) {
     const err = new Error('Đã dừng theo yêu cầu.');
@@ -143,6 +196,12 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
   const currentStep = document.querySelector('#batch-current-step');
   const runFeedback = document.querySelector('#batch-run-feedback');
   const listEl = document.querySelector('#batch-list');
+  const doneDialog = document.querySelector('#batch-done-dialog');
+  const doneTitle = document.querySelector('#batch-done-title');
+  const doneSummary = document.querySelector('#batch-done-summary');
+  const doneRetryBtn = document.querySelector('#batch-done-retry');
+  const doneCloseBtn = document.querySelector('#batch-done-close');
+  const baseDocumentTitle = document.title;
 
   let categories = [];
   let items = [];
@@ -373,7 +432,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
       case 'done': return { label: 'Đã lưu', state: 'done' };
       case 'warning': return { label: 'Đã lưu (lưu ý)', state: 'warning' };
       case 'error': return { label: 'Lỗi', state: 'error' };
-      case 'conflict': return { label: 'Trùng tên', state: 'conflict' };
+      case 'conflict': return { label: 'Trùng tên (bỏ qua)', state: 'conflict' };
       default: return { label: 'Chưa tải', state: 'pending' };
     }
   }
@@ -517,6 +576,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
         const prev = previousById.get(exam.id);
         return {
           ...exam,
+          name: formatBatchExamName(exam.name) || exam.id,
           reviewUrl: prev?.reviewUrl ?? null,
           disk: 'unknown',
           runState: 'idle',
@@ -621,7 +681,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
 
     const needsCode = queue.some((item) => {
       const disk = matchExamDiskState(item.name, diskState).disk;
-      if (disk === 'saved') return false;
+      if (disk === 'saved' || disk === 'conflict') return false;
       if (item.reviewUrl) return false;
       if (reuseCompleted && item.completedSessionId) return false;
       return item.isPremium;
@@ -631,6 +691,13 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
       codeInput.focus();
       return;
     }
+
+    // Request browser notification permission on user gesture so completion alerts can pop up.
+    try {
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+    } catch {}
 
     running = true;
     runController = new AbortController();
@@ -657,6 +724,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
       progressBar.value = index;
       progressText.textContent = `Tiến độ: ${index}/${queue.length} đề (Đã lưu: ${savedNow} · Bỏ qua: ${skipped} · Lỗi: ${failedCount})`;
       currentStep.textContent = item ? `[${Math.min(index + 1, queue.length)}/${queue.length}] ${item.name} — ${stepText}` : stepText;
+      document.title = `(${index}/${queue.length}) Đang tải đề TOEIC…`;
     };
 
     try {
@@ -664,27 +732,19 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
         if (signal.aborted) break;
         const item = queue[index];
 
-        // Re-check disk before downloading in case the folder already exists.
+        // Re-check disk before downloading: skip any existing/duplicate name and move to the next exam.
         const freshDisk = matchExamDiskState(item.name, diskState);
-        if (freshDisk.disk === 'saved') {
-          item.disk = 'saved';
+        if (freshDisk.disk === 'saved' || freshDisk.disk === 'conflict') {
+          item.disk = freshDisk.disk;
           item.selected = false;
-          item.runState = 'saved';
-          item.message = freshDisk.detail || 'Đã có trên máy (bỏ qua)';
+          item.runState = freshDisk.disk === 'saved' ? 'saved' : 'conflict';
+          item.message = freshDisk.disk === 'saved'
+            ? 'Đã có trên máy (bỏ qua)'
+            : 'Đã có thư mục/tệp trùng tên (bỏ qua)';
           skipped++;
           completed++;
           updateItemRow(item);
-          updateProgress(completed, item, 'Bỏ qua vì đã có trên máy');
-          continue;
-        }
-        if (freshDisk.disk === 'conflict') {
-          item.disk = 'conflict';
-          item.runState = 'error';
-          item.message = `${freshDisk.detail}. Hãy xóa hoặc đổi tên thư mục đó trước.`;
-          failedCount++;
-          completed++;
-          updateItemRow(item);
-          updateProgress(completed, item, item.message);
+          updateProgress(completed, item, 'Bỏ qua do trùng tên, chuyển sang đề tiếp theo');
           continue;
         }
 
@@ -761,6 +821,19 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
             updateItemRow(item);
             break;
           }
+          if (isDuplicateSaveError(error)) {
+            const key = normalizeKey(item.name);
+            diskState?.occupiedNames.add(key);
+            item.disk = 'saved';
+            item.selected = false;
+            item.runState = 'saved';
+            item.message = 'Đã có tên trùng trong thư mục (bỏ qua)';
+            skipped++;
+            completed++;
+            updateItemRow(item);
+            updateProgress(completed, item, 'Bỏ qua do trùng tên, chuyển sang đề tiếp theo');
+            continue;
+          }
           item.runState = 'error';
           item.message = error.message || 'Không lấy được đề này.';
           failedCount++;
@@ -803,18 +876,41 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
 
       progressBar.value = completed;
       progressText.textContent = `Hoàn tất lượt chạy: đã lưu ${savedNow} đề · bỏ qua ${skipped} · lỗi ${failedCount}${warningsCount ? ` · lưu ý ${warningsCount}` : ''}`;
+      let noticeHeading = 'Đã hoàn thành tải đề TOEIC';
+      let noticeDetail = `Đã lưu ${savedNow} đề mới · bỏ qua ${skipped} đề trùng tên vào thư mục "${parentLabel}".`;
       if (stoppedEarlyReason) {
+        noticeHeading = 'Đã dừng tải đề TOEIC';
+        noticeDetail = `Đã lưu ${savedNow} đề, bỏ qua ${skipped} đề trước khi dừng vì: ${stoppedEarlyReason}`;
         currentStep.textContent = `Đã dừng sớm: ${stoppedEarlyReason}`;
         setRunFeedback(`Đã dừng sớm vì lỗi quan trọng: ${stoppedEarlyReason}`, { error: true });
       } else if (wasAborted) {
+        noticeHeading = 'Đã dừng theo yêu cầu';
+        noticeDetail = `Đã lưu ${savedNow} đề, bỏ qua ${skipped} đề. Các đề đã lưu vẫn được giữ nguyên trong "${parentLabel}".`;
         currentStep.textContent = 'Đã dừng theo yêu cầu. Bạn có thể bấm "Bắt đầu tải" để tiếp tục phần còn lại.';
         setRunFeedback('Đã dừng tiến trình. Các đề đã lưu vẫn được giữ nguyên trong thư mục.');
       } else if (failedCount > 0) {
+        noticeHeading = 'Hoàn tất lượt tải (có đề lỗi)';
+        noticeDetail = `Đã lưu ${savedNow} đề mới · bỏ qua ${skipped} đề trùng tên · ${failedCount} đề lỗi. Bấm "Thử lại đề lỗi" để tải bổ sung.`;
         currentStep.textContent = `Xong! Có ${failedCount} đề lỗi — bấm "Thử lại đề lỗi" để tải lại riêng các đề đó.`;
         setRunFeedback(`Đã lưu ${savedNow} đề, còn ${failedCount} đề gặp lỗi.`, { error: true });
       } else {
-        currentStep.textContent = `Xong! Tất cả ${savedNow} đề đã được lưu vào thư mục "${parentLabel}".`;
+        currentStep.textContent = `Xong! Đã lưu ${savedNow} đề mới${skipped ? `, bỏ qua ${skipped} đề trùng tên` : ''} vào thư mục "${parentLabel}".`;
         setRunFeedback(`Hoàn thành! Đã lưu ${savedNow} đề vào thư mục "${parentLabel}".`);
+      }
+
+      document.title = wasAborted
+        ? baseDocumentTitle
+        : `✓ ${noticeHeading} (${savedNow} đề)`;
+
+      if (!wasAborted) {
+        playCompletionChime(failedCount > 0 || Boolean(stoppedEarlyReason));
+        showDesktopNotification(noticeHeading, noticeDetail);
+        if (doneDialog && doneTitle && doneSummary) {
+          doneTitle.textContent = noticeHeading;
+          doneSummary.textContent = noticeDetail;
+          if (doneRetryBtn) doneRetryBtn.hidden = failedCount === 0;
+          if (!doneDialog.open) doneDialog.showModal();
+        }
       }
     }
   }
@@ -922,6 +1018,18 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
     const failed = items.filter((item) => item.runState === 'error');
     for (const item of failed) item.selected = true;
     runQueue(failed);
+  });
+
+  doneCloseBtn?.addEventListener('click', () => {
+    doneDialog?.close();
+    document.title = baseDocumentTitle;
+  });
+  doneDialog?.addEventListener('close', () => {
+    if (!running) document.title = baseDocumentTitle;
+  });
+  doneRetryBtn?.addEventListener('click', () => {
+    doneDialog?.close();
+    retryFailedBtn.click();
   });
 
   syncControls();
