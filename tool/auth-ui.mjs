@@ -1226,29 +1226,19 @@ export function createAuthUi() {
       card.classList.remove('is-tool-disabled');
       card.hidden = false;
 
-      if (!access.allowed && access.status === 'hidden') {
+      // Both 'hidden' (unlisted) and 'disabled' (fully off) hide the card from /cong-cu/ for regular users
+      if (!access.visibleInCatalog) {
         card.hidden = true;
         continue;
       }
       visibleCount++;
 
       const copy = card.querySelector('.project-copy');
-      if (!access.allowed && access.status === 'disabled') {
-        card.classList.add('is-tool-disabled');
-        copy?.prepend(el('span', { class: 'tool-status-tag', text: 'Đang tạm ngưng' }));
-        card.querySelectorAll('a[href]').forEach((link) => {
-          if (link.dataset.toolDisabledBound) return;
-          link.dataset.toolDisabledBound = '1';
-          link.addEventListener('click', (ev) => {
-            if (!card.classList.contains('is-tool-disabled')) return;
-            ev.preventDefault();
-            ev.stopImmediatePropagation();
-            showToast(access.message || 'Công cụ này hiện đang tạm ngưng hoạt động.', 'error');
-          }, true);
-        });
-      } else if (access.bypassedByAdmin) {
-        const stateText = access.status === 'hidden' ? 'Đang ẩn' : 'Đang tắt';
-        copy?.prepend(el('span', { class: 'tool-status-tag admin-preview', text: `Admin · ${stateText} với người dùng` }));
+      if (isAdmin && access.status !== 'enabled') {
+        const stateText = access.status === 'disabled'
+          ? 'Admin · Đang tắt hẳn (chặn link)'
+          : 'Admin · Đang ẩn khỏi trang Công cụ (vẫn mở được bằng link)';
+        copy?.prepend(el('span', { class: 'tool-status-tag admin-preview', text: stateText }));
       }
     }
 
@@ -1256,21 +1246,7 @@ export function createAuthUi() {
       const subToolId = link.dataset.toolLink;
       const subAccess = resolveToolAccess({ toolId: subToolId, tools: state?.toolsById, isAdmin });
       link.classList.remove('is-tool-disabled');
-      link.hidden = false;
-      if (!subAccess.allowed && subAccess.status === 'hidden') {
-        link.hidden = true;
-      } else if (!subAccess.allowed && subAccess.status === 'disabled') {
-        link.classList.add('is-tool-disabled');
-        if (!link.dataset.subToolBound) {
-          link.dataset.subToolBound = '1';
-          link.addEventListener('click', (ev) => {
-            if (!link.classList.contains('is-tool-disabled')) return;
-            ev.preventDefault();
-            ev.stopImmediatePropagation();
-            showToast(subAccess.message || 'Tính năng này hiện đang tạm ngưng.', 'error');
-          }, true);
-        }
-      }
+      link.hidden = !subAccess.visibleInCatalog;
     });
 
     const projectsWrap = document.querySelector('.projects');
@@ -1298,26 +1274,13 @@ export function createAuthUi() {
       const tab = document.querySelector(cfg.tabSelector);
       if (!tab) continue;
       const access = resolveToolAccess({ toolId: cfg.id, tools: state?.toolsById, isAdmin });
-      if (!access.allowed && access.status === 'hidden') {
+      if (!access.visibleInCatalog) {
         tab.hidden = true;
-        if (location.hash === cfg.hash) {
-          location.hash = '#lay-de';
-          showToast(access.message || 'Tính năng này hiện không khả dụng.', 'error');
-        }
-      } else if (!access.allowed && access.status === 'disabled') {
-        tab.classList.add('is-tool-disabled');
-        if (!tab.dataset.subToolBound) {
-          tab.dataset.subToolBound = '1';
-          tab.addEventListener('click', (ev) => {
-            ev.preventDefault();
-            ev.stopImmediatePropagation();
-            showToast(access.message || 'Tính năng này hiện đang tạm ngưng.', 'error');
-          }, true);
-        }
-        if (location.hash === cfg.hash) {
-          location.hash = '#lay-de';
-          showToast(access.message || 'Tính năng này hiện đang tạm ngưng.', 'error');
-        }
+      }
+      // Only 'disabled' blocks direct hash/link access; 'hidden' still allows opening via direct URL!
+      if (!access.allowed && location.hash === cfg.hash) {
+        location.hash = '#lay-de';
+        showToast(access.message || 'Tính năng này hiện đang tắt.', 'error');
       }
     }
   }
@@ -1388,7 +1351,11 @@ export function createAuthUi() {
     watchRecoveryEvent();
     const activeToolId = requireAdmin
       ? null
-      : (location.pathname.includes('PfiCdzKgbXp_') ? 'toeic_practice' : 'toeic');
+      : (location.pathname.includes('PfiCdzKgbXp_')
+        ? 'toeic_practice'
+        : location.hash === '#hang-loat'
+          ? 'toeic_batch'
+          : 'toeic');
     let checkingEl = el('div', { class: 'auth-checking-wall' },
       el('div', { class: 'auth-checking-card' },
         el('span', { class: 'auth-spinner', 'aria-hidden': 'true' }),

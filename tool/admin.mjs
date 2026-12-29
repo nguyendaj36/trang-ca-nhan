@@ -735,7 +735,7 @@ async function initAdminDashboard() {
         ? t('admin.tools.badge_disabled')
         : t('admin.tools.badge_hidden');
 
-    const badgeToneFor = (st) => st === 'enabled' ? 'ok' : st === 'disabled' ? 'warn' : 'err';
+    const badgeToneFor = (st) => st === 'enabled' ? 'ok' : st === 'hidden' ? 'warn' : 'err';
 
     for (const tool of state.tools) {
       const parent = tool.parent_id ? byId[tool.parent_id] : null;
@@ -770,7 +770,7 @@ async function initAdminDashboard() {
         },
       });
 
-      const stateBtns = ['enabled', 'disabled', 'hidden'].map((st) => el('button', {
+      const stateBtns = ['enabled', 'hidden', 'disabled'].map((st) => el('button', {
         type: 'button',
         class: `admin-state-btn st-${st}`,
         'aria-pressed': String(tool.status === st),

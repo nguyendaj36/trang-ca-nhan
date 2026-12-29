@@ -35,10 +35,7 @@ function buildLockedOverlay(title, message) {
 
 async function guardStandaloneTool() {
   const toolId = document.body?.dataset?.toolId || detectActiveTool(location.pathname);
-  if (!toolId) {
-    delete document.body?.dataset?.toolChecking;
-    return;
-  }
+  if (!toolId) return;
 
   try {
     const auth = getAuthService();
@@ -46,25 +43,21 @@ async function guardStandaloneTool() {
     const isVerifiedAdmin = state.profile?.role === 'admin' && state.emailOtpVerified;
     const access = resolveToolAccess({ toolId, tools: state.toolsById, isAdmin: isVerifiedAdmin });
 
-    delete document.body.dataset.toolChecking;
-
+    // 'enabled' and 'hidden' (unlisted) are accessible via direct link!
     if (access.allowed) {
       if (access.bypassedByAdmin) {
-        const label = access.status === 'hidden' ? 'Đang ẩn' : 'Đang tắt';
-        showToast(`Chế độ Admin: Công cụ này hiện ở trạng thái "${label}" đối với người dùng.`, 'success');
+        showToast('Chế độ Admin: Công cụ này hiện đang ở trạng thái "Đang tắt" đối với người dùng.', 'success');
       }
       return;
     }
 
+    // Only 'disabled' blocks direct link access for regular users
     document.body.dataset.toolLocked = 'true';
-    const title = access.status === 'hidden' ? 'Công cụ không khả dụng' : 'Công cụ đang tạm ngưng';
-    const msg = access.message || (access.status === 'hidden'
-      ? 'Công cụ này hiện không khả dụng.'
-      : 'Công cụ này hiện đang tạm ngưng hoạt động.');
-    document.body.prepend(buildLockedOverlay(title, msg));
+    const msg = access.message || 'Công cụ này hiện đang tắt.';
+    document.body.prepend(buildLockedOverlay('Công cụ đã tạm tắt', msg));
     showToast(msg, 'error');
   } catch {
-    delete document.body.dataset.toolChecking;
+    // Fail open only if network is unreachable so cached/local preview isn't stuck blank.
   }
 }
 

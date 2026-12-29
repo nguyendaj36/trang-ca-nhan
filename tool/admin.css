@@ -964,11 +964,11 @@ html[data-theme='dark'] .admin-setting-box h3 { color: #e2eee4; }
   border-left: 3px solid var(--adm-border);
 }
 
-.admin-tool-item.state-disabled {
+.admin-tool-item.state-hidden {
   border-color: #dfbe84;
 }
 
-.admin-tool-item.state-hidden {
+.admin-tool-item.state-disabled {
   border-color: #e3a7a0;
   opacity: 0.92;
 }
@@ -1038,12 +1038,12 @@ html[data-theme='dark'] .admin-setting-box h3 { color: #e2eee4; }
   color: #fff;
 }
 
-.admin-state-btn[aria-pressed='true'].st-disabled {
+.admin-state-btn[aria-pressed='true'].st-hidden {
   background: #c57a16;
   color: #fff;
 }
 
-.admin-state-btn[aria-pressed='true'].st-hidden {
+.admin-state-btn[aria-pressed='true'].st-disabled {
   background: #b93326;
   color: #fff;
 }
@@ -1079,9 +1079,9 @@ html[data-theme='dark'] .admin-state-btn:hover:not(:disabled) {
 html[data-theme='dark'] .admin-tool-route {
   background: rgba(255, 255, 255, 0.08);
 }
-html[data-theme='dark'] .admin-tool-item.state-disabled {
+html[data-theme='dark'] .admin-tool-item.state-hidden {
   border-color: #705323;
 }
-html[data-theme='dark'] .admin-tool-item.state-hidden {
+html[data-theme='dark'] .admin-tool-item.state-disabled {
   border-color: #78352e;
 }

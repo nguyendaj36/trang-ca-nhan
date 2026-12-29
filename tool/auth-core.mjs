@@ -82,27 +82,29 @@ export function resolveToolAccess({ toolId, tools = DEFAULT_TOOLS, isAdmin = fal
   const map = Array.isArray(tools) ? indexToolsById(tools) : (tools || indexToolsById(DEFAULT_TOOLS));
   const tool = toolId ? map[toolId] ?? null : null;
   if (!tool) {
-    return { status: 'enabled', allowed: true, bypassedByAdmin: false, message: '', tool: null };
+    return { status: 'enabled', allowed: true, visibleInCatalog: true, bypassedByAdmin: false, message: '', tool: null };
   }
   const parent = tool.parent_id ? map[tool.parent_id] ?? null : null;
   let status = 'enabled';
   let message = tool.disabled_message || '';
 
-  if (parent?.status === 'hidden' || tool.status === 'hidden') {
-    status = 'hidden';
-    message = 'Công cụ này hiện không khả dụng.';
-  } else if (parent?.status === 'disabled') {
+  // Priority: disabled (fully off: hidden from catalog + direct link blocked) > hidden (unlisted: hidden from catalog, direct link still works) > enabled
+  if (parent?.status === 'disabled') {
     status = 'disabled';
-    message = parent.disabled_message || tool.disabled_message || 'Công cụ này hiện đang tạm ngưng hoạt động.';
+    message = parent.disabled_message || tool.disabled_message || 'Công cụ này hiện đang tắt.';
   } else if (tool.status === 'disabled') {
     status = 'disabled';
-    message = tool.disabled_message || 'Công cụ này hiện đang tạm ngưng hoạt động.';
+    message = tool.disabled_message || 'Công cụ này hiện đang tắt.';
+  } else if (parent?.status === 'hidden' || tool.status === 'hidden') {
+    status = 'hidden';
+    message = '';
   }
 
   return {
     status,
-    allowed: isAdmin || status === 'enabled',
-    bypassedByAdmin: Boolean(isAdmin && status !== 'enabled'),
+    allowed: isAdmin || status !== 'disabled',
+    visibleInCatalog: isAdmin || status === 'enabled',
+    bypassedByAdmin: Boolean(isAdmin && status === 'disabled'),
     message,
     tool,
   };
@@ -339,12 +341,10 @@ export function evaluateAccessState({
     return { status: 'unconfigured', reason: 'missing_supabase_config' };
   }
   const isAdmin = profile?.role === 'admin';
-  if (toolAccess && toolAccess.status !== 'enabled' && !isAdmin) {
+  if (toolAccess && toolAccess.status === 'disabled' && !isAdmin) {
     return {
-      status: toolAccess.status === 'hidden' ? 'tool_hidden' : 'tool_disabled',
-      reason: toolAccess.message || (toolAccess.status === 'hidden'
-        ? 'Công cụ này hiện không khả dụng.'
-        : 'Công cụ này hiện đang tạm ngưng hoạt động.'),
+      status: 'tool_disabled',
+      reason: toolAccess.message || 'Công cụ này hiện đang tắt.',
     };
   }
   if (!session?.user) {
