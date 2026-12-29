@@ -265,9 +265,11 @@ async function loadExercises(url) {
         showResult(exam, { exam, media });
         const details = page.imageIssues.length ? ` (${page.imageIssues.slice(0, 2).join(', ')})` : '';
         const { missing, total } = listeningAvailability(exam, media);
+        const missingAnswers = exam.questions.filter((q) => q.blanks.every((b) => !b.answer)).length;
         const warnings = [];
         if (page.missingImages) warnings.push(`Còn ${page.missingImages} ảnh chưa tải được${details}.`);
         if (missing) warnings.push(`Còn ${missing}/${total} mục Listening chưa có âm thanh.`);
+        if (missingAnswers) warnings.push(`Còn ${missingAnswers} câu chưa có đáp án gốc.`);
         showFetchStatus(warnings.join(' '));
         return;
       }

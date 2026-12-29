@@ -799,9 +799,11 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
           diskState.byFolder.set(key, { name: item.name, normalizedName: key, hasReviewJson: true, title: item.name });
           diskState.occupiedNames.add(key);
 
+          const missingAnswers = exam.questions.filter((q) => q.blanks.every((b) => !b.answer)).length;
           const notes = [];
           if (page.missingImages) notes.push(`thiếu ${page.missingImages} ảnh`);
           if (listening.missing) notes.push(`thiếu ${listening.missing}/${listening.total} audio`);
+          if (missingAnswers) notes.push(`thiếu đáp án ${missingAnswers} câu`);
 
           item.disk = 'saved';
           item.selected = false;

@@ -14753,6 +14753,18 @@ function readReviewTitle(selectText = (selector) => Array.from(document.querySel
 // tools/parse-review-archive.mjs
 var blockTags = /* @__PURE__ */ new Set(["div", "figure", "figcaption", "h2", "h3", "h4", "h5", "li", "p", "tr", "ul", "ol"]);
 var optionPattern = /^\(([A-D])\)\s*(.*)$/iu;
+var flexibleOptionPattern = /^(?:\(([A-D])\)\s*(.*)|\(([A-D])\s+(.+)|([A-D])\s*[).:\-]\s*(.*)|([A-D]))$/iu;
+var choiceStatusLabels = /* @__PURE__ */ new Set(["\u0110\xE1p \xE1n \u0111\xFAng", "\u0110\xE1p \xE1n sai", "B\u1EA1n \u0111\xE3 ch\u1ECDn"]);
+var positionalLetters = ["A", "B", "C", "D"];
+function parseChoiceContent(raw) {
+  const cleaned = typeof raw === "string" ? raw.replace(/\s+/gu, " ").trim() : "";
+  if (!cleaned) return { letter: null, text: null };
+  const match = cleaned.match(flexibleOptionPattern);
+  if (!match) return { letter: null, text: cleaned };
+  const letter = (match[1] ?? match[3] ?? match[5] ?? match[7]).toUpperCase();
+  const body = (match[2] ?? match[4] ?? match[6] ?? "").trim();
+  return { letter, text: body || null };
+}
 function richText(collection) {
   const fragments = [];
   function visit(node) {
@@ -14779,23 +14791,60 @@ function parseQuestion($2, card, part, groupId) {
   const question = card.children().first();
   const panel = question.children("app-review-explanation-panel");
   const explanation = richText(panel.find(".rich-content"));
-  const keyLine = panel.children().first().children("p").first().text();
-  const stated = keyLine.match(/Đáp án chính xác\s*:\s*\(([A-D])\)/iu)?.[1]?.toUpperCase();
-  const choices = [];
-  const badges = [];
+  const keyLine = panel.children().first().children("p").first().text().replace(/\s+/gu, " ").trim();
+  const statedRaw = keyLine.match(/Đáp án chính xác\s*:\s*(.+)$/iu)?.[1]?.trim() || "";
+  const statedParsed = parseChoiceContent(statedRaw);
+  const rawChoices = [];
   card.find("app-review-answer-choice").each((_, choice) => {
-    const labels = $2(choice).find("span").map((_2, span) => $2(span).text().trim()).get();
-    const option = labels.map((label) => label.match(optionPattern)).find(Boolean);
-    if (!option) return;
-    const letter = option[1].toUpperCase();
-    choices.push({ letter, text: option[2] || null });
-    if (labels.includes("\u0110\xE1p \xE1n \u0111\xFAng")) badges.push(letter);
+    const labels = $2(choice).find("span").map((_2, span) => $2(span).text().replace(/\s+/gu, " ").trim()).get().filter(Boolean);
+    const isCorrect = labels.includes("\u0110\xE1p \xE1n \u0111\xFAng");
+    const contentLabels = labels.filter((label) => !choiceStatusLabels.has(label));
+    const rawContent = contentLabels.join(" ").trim();
+    const parsed = parseChoiceContent(rawContent);
+    if (!parsed.letter && !parsed.text && !isCorrect) return;
+    rawChoices.push({ rawContent, parsedLetter: parsed.letter, text: parsed.text, isCorrect });
   });
-  if (badges.length > 1 || stated && badges[0] && stated !== badges[0]) {
+  const allHaveUniqueLetters = rawChoices.length >= 2 && rawChoices.every((item) => Boolean(item.parsedLetter)) && new Set(rawChoices.map((item) => item.parsedLetter)).size === rawChoices.length;
+  let normalizedChoices;
+  if (allHaveUniqueLetters) {
+    normalizedChoices = rawChoices.map((item) => ({
+      letter: item.parsedLetter,
+      text: item.text,
+      rawContent: item.rawContent,
+      isCorrect: item.isCorrect
+    }));
+  } else if (rawChoices.length >= 2 && rawChoices.length <= positionalLetters.length) {
+    normalizedChoices = rawChoices.map((item, idx) => ({
+      letter: positionalLetters[idx],
+      text: item.text,
+      rawContent: item.rawContent,
+      isCorrect: item.isCorrect
+    }));
+  } else {
+    throw new Error(`Kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c to\xE0n b\u1ED9 l\u1EF1a ch\u1ECDn v\xE0 \u0111\xE1p \xE1n c\u1EE7a c\xE2u ${number}.`);
+  }
+  const badges = normalizedChoices.filter((item) => item.isCorrect).map((item) => item.letter);
+  if (badges.length > 1) {
     throw new Error(`C\xE2u ${number} c\xF3 c\xE1c d\u1EA5u x\xE1c nh\u1EADn \u0111\xE1p \xE1n m\xE2u thu\u1EABn.`);
   }
-  const answerLetter = stated ?? badges[0];
-  if (choices.length < 3 || new Set(choices.map(({ letter }) => letter)).size !== choices.length || !choices.some(({ letter }) => letter === answerLetter)) {
+  const exactMatches = statedRaw ? normalizedChoices.filter((item) => item.rawContent && item.rawContent.toLowerCase() === statedRaw.toLowerCase()) : [];
+  const exactMatch = exactMatches.length === 1 ? exactMatches[0] : null;
+  const statedLetter = statedParsed.letter;
+  let answerLetter = null;
+  if (badges.length === 1) {
+    const badged = normalizedChoices.find((item) => item.letter === badges[0]);
+    const matchesBadgedText = Boolean(statedRaw && badged?.rawContent && badged.rawContent.toLowerCase() === statedRaw.toLowerCase());
+    if (!matchesBadgedText && statedLetter && statedLetter !== badges[0]) {
+      throw new Error(`C\xE2u ${number} c\xF3 c\xE1c d\u1EA5u x\xE1c nh\u1EADn \u0111\xE1p \xE1n m\xE2u thu\u1EABn.`);
+    }
+    answerLetter = badges[0];
+  } else if (exactMatch) {
+    answerLetter = exactMatch.letter;
+  } else if (statedLetter && normalizedChoices.some((item) => item.letter === statedLetter)) {
+    answerLetter = statedLetter;
+  }
+  const choices = normalizedChoices.map(({ letter, text: text3 }) => ({ letter, text: text3 }));
+  if (choices.length < 2 || new Set(choices.map(({ letter }) => letter)).size !== choices.length || answerLetter !== null && !choices.some(({ letter }) => letter === answerLetter)) {
     throw new Error(`Kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c to\xE0n b\u1ED9 l\u1EF1a ch\u1ECDn v\xE0 \u0111\xE1p \xE1n c\u1EE7a c\xE2u ${number}.`);
   }
   let prompt = richText(question.children(".rich-content"));
