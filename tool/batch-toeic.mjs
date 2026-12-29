@@ -947,7 +947,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
       return item.isPremium;
     });
     if (needsCode && !code) {
-      setRunFeedback('Có đề "Cho học viên" cần tạo lượt thi mới. Hãy nhập mã học viên (ví dụ THUHUONG_A96) trước khi chạy.', { error: true });
+      setRunFeedback('Có đề "Cho học viên" cần tạo lượt thi mới. Hãy nhập mã học viên trước khi chạy.', { error: true });
       codeInput.focus();
       return;
     }
