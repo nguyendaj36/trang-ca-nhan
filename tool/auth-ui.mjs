@@ -7,7 +7,7 @@ import {
   isProtectedPath,
   isSignupBlocked,
   mirrorPreferencesToLocal,
-  normalizeTotpCode,
+  normalizeEmailOtpCode,
   shouldShowToolPreferencesTab,
   validatePasswordStrength,
 } from './auth-core.mjs';
@@ -141,7 +141,7 @@ export function createAuthUi() {
       btn.textContent = t('nav.settings');
       if (state?.access?.status === 'unlocked') {
         btn.dataset.authDot = 'verified';
-        btn.title = `${t('nav.settings')} · 2FA (${state.user?.email || ''})`;
+        btn.title = `${t('nav.settings')} · ${state.user?.email || ''}`;
       } else if (state?.user) {
         btn.dataset.authDot = 'partial';
         btn.title = `${t('nav.settings')} · ${state.user.email}`;
@@ -152,11 +152,11 @@ export function createAuthUi() {
     }
   }
 
-  function buildAuthContent(container, { state, initialTab = 'login', blocking = false, requireAdmin = false, introMessage = '', onUnlocked, onClose }) {
+  function buildAuthContent(container, { state, initialTab = 'login', blocking = false, requireAdmin = false, onUnlocked, onClose }) {
     let view = initialTab;
     let currentState = state;
-    let enrollData = null;
     let pendingVerifyEmail = '';
+    let otpSentInDialog = false;
     let feedback = { text: '', tone: '' };
 
     const syncViewFromStatus = (status) => {
@@ -165,8 +165,7 @@ export function createAuthUi() {
       if (status === 'pending_approval') return 'pending_approval';
       if (status === 'maintenance') return 'maintenance';
       if (status === 'forbidden') return 'forbidden';
-      if (status === 'needs_2fa_verify') return 'verify_2fa';
-      if (status === 'needs_2fa_enroll') return 'enroll_2fa';
+      if (status === 'needs_email_otp') return 'verify_email_otp';
       if (status === 'needs_email_verification') return 'verify_email';
       return null;
     };
@@ -185,18 +184,6 @@ export function createAuthUi() {
       render();
     }
 
-    async function loadEnrollQr() {
-      feedback = { text: 'Đang tạo mã QR Google Authenticator…', tone: '' };
-      render();
-      try {
-        enrollData = await auth.startTotpEnroll('Google Authenticator');
-        feedback = { text: '', tone: '' };
-      } catch (error) {
-        feedback = { text: error.message, tone: 'error' };
-      }
-      render();
-    }
-
     function render() {
       container.replaceChildren();
       const showSignupTab = canShowSignupOption({ requireAdmin });
@@ -205,12 +192,9 @@ export function createAuthUi() {
 
       let titleText = requireAdmin ? t('auth.title.admin_login') : t('auth.title.login');
       let subtitleText = requireAdmin ? t('auth.subtitle.admin_login') : '';
-      if (view === 'verify_2fa') {
-        titleText = t('auth.title.verify_2fa');
-        subtitleText = t('auth.subtitle.verify_2fa');
-      } else if (view === 'enroll_2fa') {
-        titleText = t('auth.title.enroll_2fa');
-        subtitleText = t('auth.subtitle.enroll_2fa');
+      if (view === 'verify_email_otp') {
+        titleText = t('auth.title.verify_email_otp');
+        subtitleText = t('auth.subtitle.verify_email_otp');
       } else if (view === 'forgot') {
         titleText = t('auth.title.forgot');
         subtitleText = t('auth.subtitle.forgot');
@@ -255,8 +239,8 @@ export function createAuthUi() {
 
       if (view === 'unconfigured') {
         body.append(
-          createNotice('Chưa cấu hình kết nối Supabase (Project URL & Anon Key) trong public/auth-config.mjs. Công cụ TOEIC đang tạm khóa an toàn cho đến khi hoàn tất cấu hình.', 'warn'),
-          el('p', { text: 'Xem hướng dẫn từng bước trong tệp supabase/SETUP.md để tạo dự án Supabase miễn phí, chạy supabase/schema.sql, bật TOTP Google Authenticator rồi dán khóa kết nối vào public/auth-config.mjs.' }),
+          createNotice('Chưa cấu hình kết nối Supabase (Project URL & Anon Key) trong public/auth-config.mjs. Công cụ đang tạm khóa an toàn cho đến khi hoàn tất cấu hình.', 'warn'),
+          el('p', { text: 'Xem hướng dẫn từng bước trong tệp supabase/SETUP.md để cấu hình Supabase và xác nhận mã qua email.' }),
         );
       } else if (view === 'banned' || view === 'pending_approval' || view === 'maintenance' || view === 'forbidden') {
         const msg = view === 'banned'
@@ -275,15 +259,16 @@ export function createAuthUi() {
             el('button', {
               type: 'button',
               class: 'auth-btn',
-              text: 'Kiểm tra lại',
+              text: t('auth.btn.recheck'),
               onclick: () => refreshAndRoute(),
             }),
             el('button', {
               type: 'button',
               class: 'auth-btn danger',
-              text: 'Đăng xuất',
+              text: t('auth.btn.logout'),
               onclick: async () => {
                 await auth.signOut({ scope: 'local' }).catch(() => {});
+                otpSentInDialog = false;
                 view = 'login';
                 await refreshAndRoute();
               },
@@ -292,7 +277,7 @@ export function createAuthUi() {
         );
       } else if (view === 'verify_email') {
         body.append(
-          createNotice(`Tài khoản ${pendingVerifyEmail || currentState.user?.email || ''} chưa xác minh email. Hãy mở hộp thư, bấm liên kết xác nhận rồi quay lại đăng nhập để bật Google Authenticator.`, 'warn'),
+          createNotice(`Tài khoản ${pendingVerifyEmail || currentState.user?.email || ''} chưa xác minh email. Hãy mở hộp thư, bấm liên kết xác nhận rồi quay lại đăng nhập.`, 'warn'),
           el('div', { class: 'auth-actions' },
             el('button', {
               type: 'button',
@@ -314,37 +299,64 @@ export function createAuthUi() {
             el('button', {
               type: 'button',
               class: 'auth-btn',
-              text: 'Quay lại đăng nhập',
+              text: t('auth.back_login'),
               onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); },
             }),
           ),
         );
-      } else if (view === 'verify_2fa') {
+      } else if (view === 'verify_email_otp') {
+        const targetEmail = currentState.user?.email || pendingVerifyEmail || '';
         const reasonNote = currentState.access.reason === 'idle_timeout'
-          ? 'Phiên đã tự khóa sau thời gian không thao tác. Nhập mã 6 số mới nhất trên Google Authenticator.'
+          ? 'Phiên làm việc đã hết thời gian khóa tự động. Hãy gửi và nhập mã xác nhận qua email để tiếp tục.'
           : currentState.access.reason === 'new_tab'
-            ? 'Cài đặt tài khoản yêu cầu xác nhận lại mã Google Authenticator cho tab mới này.'
-            : `Tài khoản ${currentState.user?.email || ''} đã đăng nhập. Nhập mã 6 số từ ứng dụng Google Authenticator để tiếp tục.`;
+            ? 'Cài đặt bảo mật yêu cầu xác nhận mã email mỗi khi mở tab mới.'
+            : otpSentInDialog
+              ? `Đã gửi mã xác nhận tới ${targetEmail}. Hãy mở hộp thư (kể cả mục Spam) và nhập mã xác nhận bên dưới.`
+              : `Tài khoản ${targetEmail} đã đăng nhập bằng mật khẩu. Bấm gửi mã xác nhận qua email rồi nhập mã để hoàn tất.`;
 
         const codeInput = el('input', {
           type: 'text',
           inputmode: 'numeric',
           autocomplete: 'one-time-code',
-          maxlength: '6',
+          maxlength: '8',
           placeholder: '000000',
           required: true,
           class: 'auth-otp-input',
         });
-        const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: 'Xác nhận' });
+        const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: t('auth.btn.verify_email_otp') });
+        const sendBtn = el('button', {
+          type: 'button',
+          class: 'auth-btn',
+          text: otpSentInDialog ? t('auth.btn.resend_email_otp') : t('auth.btn.send_email_otp'),
+          onclick: async () => {
+            sendBtn.disabled = true;
+            try {
+              await auth.sendLoginEmailOtp(targetEmail);
+              otpSentInDialog = true;
+              sendBtn.textContent = t('auth.btn.resend_email_otp');
+              showFeedback(`Đã gửi mã xác nhận tới ${targetEmail}. Hãy kiểm tra hộp thư (kể cả mục Spam).`);
+              codeInput.focus();
+            } catch (error) {
+              showFeedback(error.message, 'error');
+            } finally {
+              sendBtn.disabled = false;
+            }
+          },
+        });
+
         const form = el('form', {
           class: 'auth-form',
           onsubmit: async (ev) => {
             ev.preventDefault();
+            if (!normalizeEmailOtpCode(codeInput.value)) {
+              showFeedback('Mã xác nhận từ email phải gồm 6 đến 8 chữ số.', 'error');
+              codeInput.focus();
+              return;
+            }
             submitBtn.disabled = true;
             try {
-              const factor = currentState.verifiedFactors[0];
-              if (!factor) throw new Error('Không tìm thấy thiết bị Google Authenticator.');
-              await auth.verifyTotp({ factorId: factor.id, code: codeInput.value, isEnroll: false });
+              await auth.verifyLoginEmailOtp({ email: targetEmail, code: codeInput.value, requireAdmin });
+              otpSentInDialog = false;
               feedback = { text: '', tone: '' };
               await refreshAndRoute();
             } catch (error) {
@@ -355,19 +367,22 @@ export function createAuthUi() {
             }
           },
         },
-          createNotice(reasonNote),
+          createNotice(reasonNote, otpSentInDialog ? '' : 'warn'),
           el('div', { class: 'auth-field' },
-            el('label', { text: 'Mã xác nhận Google Authenticator (6 chữ số)' }),
+            el('label', { text: t('auth.label.email_otp') }),
             codeInput,
           ),
+          el('p', { class: 'auth-strength', text: t('auth.email_otp_link_hint') }),
           submitBtn,
-          el('div', { class: 'auth-sub-row' },
+          el('div', { class: 'auth-actions' },
+            sendBtn,
             el('button', {
               type: 'button',
-              class: 'auth-subtle-link',
-              text: '← Đăng xuất / Đổi tài khoản',
+              class: 'auth-btn',
+              text: t('auth.btn.logout'),
               onclick: async () => {
                 await auth.signOut({ scope: 'local' }).catch(() => {});
+                otpSentInDialog = false;
                 feedback = { text: '', tone: '' };
                 view = 'login';
                 await refreshAndRoute();
@@ -377,101 +392,11 @@ export function createAuthUi() {
         );
         body.append(form);
         queueMicrotask(() => codeInput.focus());
-      } else if (view === 'enroll_2fa') {
-        if (!enrollData && !feedback.text) {
-          loadEnrollQr();
-          return;
-        }
-        const codeInput = el('input', {
-          type: 'text',
-          inputmode: 'numeric',
-          autocomplete: 'one-time-code',
-          maxlength: '6',
-          placeholder: '000000',
-          required: true,
-          class: 'auth-otp-input',
-        });
-        const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Kích hoạt 2FA và vào công cụ' });
-
-        body.append(createNotice('Bước bắt buộc: Liên kết Google Authenticator để bảo vệ tài khoản của bạn.', 'warn'));
-        if (enrollData) {
-          body.append(
-            el('div', { class: 'auth-qr-box' },
-              el('p', { text: '1. Mở ứng dụng Google Authenticator trên điện thoại và quét mã QR dưới đây:' }),
-              el('img', { src: enrollData.qrCode, alt: 'Mã QR thiết lập Google Authenticator' }),
-              el('div', { class: 'auth-secret-row' },
-                el('code', { class: 'auth-secret-code', text: enrollData.secret }),
-                el('button', {
-                  type: 'button',
-                  class: 'auth-btn',
-                  text: 'Sao chép khóa',
-                  onclick: async (ev) => {
-                    try {
-                      await navigator.clipboard.writeText(enrollData.secret);
-                      ev.currentTarget.textContent = 'Đã sao chép';
-                    } catch {}
-                  },
-                }),
-              ),
-            ),
-          );
-          const form = el('form', {
-            class: 'auth-form',
-            onsubmit: async (ev) => {
-              ev.preventDefault();
-              submitBtn.disabled = true;
-              try {
-                await auth.verifyTotp({ factorId: enrollData.factorId, code: codeInput.value, isEnroll: true });
-                enrollData = null;
-                feedback = { text: '', tone: '' };
-                await refreshAndRoute();
-              } catch (error) {
-                showFeedback(error.message, 'error');
-                submitBtn.disabled = false;
-                codeInput.focus();
-                codeInput.select();
-              }
-            },
-          },
-            el('div', { class: 'auth-field' },
-              el('label', { text: '2. Nhập mã 6 số hiển thị trong Google Authenticator' }),
-              codeInput,
-            ),
-            el('div', { class: 'auth-actions' },
-              submitBtn,
-              el('button', {
-                type: 'button',
-                class: 'auth-btn',
-                text: 'Tạo mã QR mới',
-                onclick: () => { enrollData = null; loadEnrollQr(); },
-              }),
-              el('button', {
-                type: 'button',
-                class: 'auth-btn',
-                text: 'Đăng xuất',
-                onclick: async () => {
-                  enrollData = null;
-                  await auth.signOut({ scope: 'local' }).catch(() => {});
-                  view = 'login';
-                  await refreshAndRoute();
-                },
-              }),
-            ),
-          );
-          body.append(form);
-          queueMicrotask(() => codeInput.focus());
-        } else {
-          body.append(el('button', { type: 'button', class: 'auth-btn primary', text: 'Thử tạo lại mã QR', onclick: loadEnrollQr }));
-        }
       } else if (view === 'recovery') {
-        const has2fa = currentState.verifiedFactors.length > 0;
-        const { input: passInput, wrap: passWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Ít nhất 8 ký tự' });
-        const { input: confirmInput, wrap: confirmWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Nhập lại mật khẩu mới' });
+        const { input: passInput, wrap: passWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: t('auth.placeholder.min8') });
+        const { input: confirmInput, wrap: confirmWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: t('auth.placeholder.confirm') });
         const meter = el('div', { class: 'auth-strength' });
         attachPasswordStrengthMeter(passInput, meter);
-        const totpInput = has2fa ? el('input', {
-          type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '000000', required: true, class: 'auth-otp-input',
-        }) : null;
         const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: 'Lưu mật khẩu mới' });
         body.append(
           createNotice('Liên kết khôi phục email đã được xác nhận. Hãy đặt mật khẩu mới cho tài khoản của bạn.'),
@@ -486,7 +411,7 @@ export function createAuthUi() {
               }
               submitBtn.disabled = true;
               try {
-                await auth.completePasswordRecovery({ newPassword: passInput.value, totpCode: totpInput?.value });
+                await auth.completePasswordRecovery({ newPassword: passInput.value });
                 try { history.replaceState(null, '', location.pathname); } catch {}
                 feedback = { text: 'Đã đặt lại mật khẩu thành công!', tone: '' };
                 await refreshAndRoute();
@@ -496,15 +421,14 @@ export function createAuthUi() {
               }
             },
           },
-            el('div', { class: 'auth-field' }, el('label', { text: 'Mật khẩu mới' }), passWrap, meter),
-            el('div', { class: 'auth-field' }, el('label', { text: 'Nhập lại mật khẩu mới' }), confirmWrap),
-            has2fa ? el('div', { class: 'auth-field' }, el('label', { text: 'Mã 6 số Google Authenticator (xác nhận 2FA)' }), totpInput) : null,
+            el('div', { class: 'auth-field' }, el('label', { text: t('auth.label.new_password') }), passWrap, meter),
+            el('div', { class: 'auth-field' }, el('label', { text: t('auth.label.confirm_new_password') }), confirmWrap),
             submitBtn,
           ),
         );
       } else if (view === 'forgot') {
-        const emailInput = el('input', { type: 'email', autocomplete: 'email', required: true, placeholder: 'Nhập email đã đăng ký' });
-        const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: 'Gửi liên kết khôi phục qua email' });
+        const emailInput = el('input', { type: 'email', autocomplete: 'email', required: true, placeholder: t('auth.placeholder.email') });
+        const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: t('auth.btn.send_reset') });
         body.append(
           el('form', {
             class: 'auth-form',
@@ -521,13 +445,13 @@ export function createAuthUi() {
               }
             },
           },
-            el('div', { class: 'auth-field' }, el('label', { text: 'Email tài khoản' }), emailInput),
+            el('div', { class: 'auth-field' }, el('label', { text: t('auth.label.email') }), emailInput),
             submitBtn,
             el('div', { class: 'auth-sub-row' },
               el('button', {
                 type: 'button',
                 class: 'auth-subtle-link',
-                text: '← Quay lại đăng nhập',
+                text: t('auth.back_login'),
                 onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); },
               }),
             ),
@@ -554,8 +478,13 @@ export function createAuthUi() {
               ev.preventDefault();
               submitBtn.disabled = true;
               try {
-                currentState = await auth.signIn({ email: emailInput.value, password: passInput.value });
-                feedback = { text: '', tone: '' };
+                const res = await auth.signIn({ email: emailInput.value, password: passInput.value, requireAdmin });
+                currentState = res.state;
+                pendingVerifyEmail = emailInput.value.trim().toLowerCase();
+                otpSentInDialog = Boolean(res.otpSent);
+                feedback = res.otpWarning
+                  ? { text: res.otpWarning, tone: 'warn' }
+                  : { text: '', tone: '' };
                 await refreshAndRoute();
               } catch (error) {
                 if (/chưa được xác minh/i.test(error.message)) {
@@ -651,7 +580,7 @@ export function createAuthUi() {
     render();
   }
 
-  async function openAuthModal({ initialTab = 'login', requireAdmin = false, introMessage = '', onUnlocked } = {}) {
+  async function openAuthModal({ initialTab = 'login', requireAdmin = false, onUnlocked } = {}) {
     const state = await auth.getState({ requireAdmin });
     updateSettingsButtonIndicators(state);
     if (initialTab !== 'recovery' && state.access.status === 'unlocked') {
@@ -667,7 +596,6 @@ export function createAuthUi() {
       initialTab,
       blocking: false,
       requireAdmin,
-      introMessage,
       onClose: () => authDialog.close(),
       onUnlocked: (nextState) => {
         authDialog.close();
@@ -684,11 +612,9 @@ export function createAuthUi() {
     }
     let activeTab = initialTab;
     let state = await auth.getState();
-    updateSettingsButtonIndicators(state);
     let historyRows = null;
     let historyLoading = false;
     let notice = { text: '', tone: '' };
-    let rotateEnroll = null;
     let emailCodeSent = false;
 
     async function loadHistory() {
@@ -779,7 +705,6 @@ export function createAuthUi() {
         } else {
           const displayName = state.profile?.display_name || state.user.email.split('@')[0];
           const initial = (displayName[0] || 'U').toUpperCase();
-          const has2fa = state.verifiedFactors.length > 0;
           const verifiedNow = state.access.status === 'unlocked';
 
           body.append(
@@ -791,7 +716,7 @@ export function createAuthUi() {
                 el('span', { text: `${t('settings.profile.created_at')} ${formatDateTime(state.user.created_at)}` }),
                 el('div', { class: 'auth-badges' },
                   state.profile?.role === 'admin' ? el('span', { class: 'auth-badge ok', text: t('settings.profile.badge_admin') }) : null,
-                  el('span', { class: `auth-badge ${has2fa ? 'ok' : 'warn'}`, text: has2fa ? t('settings.profile.badge_2fa_on') : t('settings.profile.badge_2fa_off') }),
+                  el('span', { class: 'auth-badge ok', text: t('settings.profile.badge_email_auth') }),
                   el('span', { class: `auth-badge ${verifiedNow ? 'ok' : 'warn'}`, text: verifiedNow ? t('settings.profile.badge_session_ok') : t('settings.profile.badge_session_pending') }),
                 ),
               ),
@@ -971,97 +896,14 @@ export function createAuthUi() {
         );
       } else if (activeTab === 'security') {
         if (!state.user) {
-          body.append(createNotice('Hãy đăng nhập tài khoản để quản lý mật khẩu, Google Authenticator (2FA) và phiên đăng nhập.', 'warn'));
+          body.append(createNotice('Hãy đăng nhập tài khoản để đổi mật khẩu và quản lý phiên đăng nhập.', 'warn'));
         } else {
-          const factor = state.verifiedFactors[0] ?? null;
-          // 1. Google Authenticator 2FA section
-          const mfaSection = el('div', { class: 'auth-section' },
-            el('h3', { text: 'Xác thực 2 lớp (Google Authenticator)' }),
-            el('p', { text: factor ? `Đang liên kết: ${factor.friendly_name || 'Google Authenticator'} (bật từ ${formatDateTime(factor.created_at)}).` : 'Chưa bật Google Authenticator. Bạn cần bật 2FA để vào công cụ TOEIC.' }),
-          );
-
-          if (!factor) {
-            mfaSection.append(el('div', { class: 'auth-actions' },
-              el('button', {
-                type: 'button',
-                class: 'auth-btn primary',
-                text: 'Thiết lập Google Authenticator ngay',
-                onclick: () => {
-                  settingsDialog.close();
-                  openAuthModal({ onUnlocked: () => openSettingsModal('security') });
-                },
-              }),
-            ));
-          } else if (!rotateEnroll) {
-            mfaSection.append(el('div', { class: 'auth-actions' },
-              el('button', {
-                type: 'button',
-                class: 'auth-btn',
-                text: 'Đổi sang thiết bị Google Authenticator mới',
-                onclick: async (ev) => {
-                  ev.currentTarget.disabled = true;
-                  try {
-                    rotateEnroll = await auth.startTotpEnroll('Google Authenticator');
-                    notice = { text: '', tone: '' };
-                  } catch (error) {
-                    notice = { text: error.message, tone: 'error' };
-                  }
-                  render();
-                },
-              }),
-            ));
-          } else {
-            const oldCode = el('input', { type: 'text', inputmode: 'numeric', maxlength: '6', placeholder: '000000', required: true, class: 'auth-otp-input' });
-            const newCode = el('input', { type: 'text', inputmode: 'numeric', maxlength: '6', placeholder: '000000', required: true, class: 'auth-otp-input' });
-            const confirmRotateBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Xác nhận đổi thiết bị 2FA' });
-            mfaSection.append(
-              el('div', { class: 'auth-qr-box' },
-                el('p', { text: 'Quét mã QR này trên thiết bị Google Authenticator mới:' }),
-                el('img', { src: rotateEnroll.qrCode, alt: 'Mã QR 2FA mới' }),
-                el('code', { class: 'auth-secret-code', text: rotateEnroll.secret }),
-              ),
-              el('form', {
-                class: 'auth-form',
-                onsubmit: async (ev) => {
-                  ev.preventDefault();
-                  confirmRotateBtn.disabled = true;
-                  try {
-                    state = await auth.rotateTotp({
-                      oldFactorId: factor.id,
-                      currentCode: oldCode.value,
-                      newFactorId: rotateEnroll.factorId,
-                      newCode: newCode.value,
-                    });
-                    rotateEnroll = null;
-                    updateSettingsButtonIndicators(state);
-                    notice = { text: 'Đã chuyển sang thiết bị Google Authenticator mới thành công.', tone: '' };
-                    render();
-                  } catch (error) {
-                    showNotice(error.message, 'error');
-                    confirmRotateBtn.disabled = false;
-                  }
-                },
-              },
-                el('div', { class: 'auth-field' }, el('label', { text: 'Mã 6 số từ thiết bị CŨ' }), oldCode),
-                el('div', { class: 'auth-field' }, el('label', { text: 'Mã 6 số từ thiết bị MỚI' }), newCode),
-                el('div', { class: 'auth-actions' },
-                  confirmRotateBtn,
-                  el('button', { type: 'button', class: 'auth-btn', text: 'Hủy', onclick: () => { rotateEnroll = null; render(); } }),
-                ),
-              ),
-            );
-          }
-          body.append(mfaSection);
-
-          // 2. Change password with Email OTP + 2FA
-          const emailOtpInput = el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: 'Nhập mã 6 số nhận trong email', required: true });
-          const { input: newPassInput, wrap: newPassWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Ít nhất 8 ký tự' });
-          const { input: confirmPassInput, wrap: confirmPassWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Nhập lại mật khẩu mới' });
+          // 1. Change password with Email OTP
+          const emailOtpInput = el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: 'Nhập mã xác nhận nhận trong email', required: true });
+          const { input: newPassInput, wrap: newPassWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: t('auth.placeholder.min8') });
+          const { input: confirmPassInput, wrap: confirmPassWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: t('auth.placeholder.confirm') });
           const meter = el('div', { class: 'auth-strength' });
           attachPasswordStrengthMeter(newPassInput, meter);
-          const totpPassInput = factor ? el('input', {
-            type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '000000', required: true, class: 'auth-otp-input',
-          }) : null;
           const sendEmailBtn = el('button', {
             type: 'button',
             class: 'auth-btn',
@@ -1084,8 +926,8 @@ export function createAuthUi() {
 
           body.append(
             el('div', { class: 'auth-section' },
-              el('h3', { text: 'Đổi mật khẩu (bắt buộc xác nhận Email + 2FA)' }),
-              el('p', { text: 'Mật khẩu mới được băm (bcrypt) an toàn trên máy chủ Supabase. Mỗi lần đổi mật khẩu đều phải nhập mã xác nhận gửi về email và mã 6 số Google Authenticator.' }),
+              el('h3', { text: 'Đổi mật khẩu (xác nhận qua Email)' }),
+              el('p', { text: 'Mật khẩu mới được băm (bcrypt) an toàn trên máy chủ Supabase. Mỗi lần đổi mật khẩu đều cần nhập mã xác nhận gửi về email.' }),
               el('div', { class: 'auth-actions' }, sendEmailBtn),
               el('form', {
                 class: 'auth-form',
@@ -1096,21 +938,15 @@ export function createAuthUi() {
                     confirmPassInput.focus();
                     return;
                   }
-                  if (factor && !normalizeTotpCode(totpPassInput.value)) {
-                    showNotice('Mã Google Authenticator phải gồm đúng 6 chữ số.', 'error');
-                    totpPassInput.focus();
-                    return;
-                  }
                   changePassBtn.disabled = true;
                   try {
-                    state = await auth.changePasswordWithEmailAnd2FA({
+                    state = await auth.changePasswordWithEmail({
                       emailCode: emailOtpInput.value,
                       newPassword: newPassInput.value,
-                      totpCode: totpPassInput?.value,
                     });
                     emailCodeSent = false;
                     historyRows = null;
-                    notice = { text: 'Đã đổi mật khẩu thành công (đã xác nhận email & 2FA)!', tone: '' };
+                    notice = { text: 'Đã đổi mật khẩu thành công!', tone: '' };
                     render();
                   } catch (error) {
                     showNotice(error.message, 'error');
@@ -1119,15 +955,14 @@ export function createAuthUi() {
                 },
               },
                 el('div', { class: 'auth-field' }, el('label', { text: 'Mã xác nhận từ email' }), emailOtpInput),
-                el('div', { class: 'auth-field' }, el('label', { text: 'Mật khẩu mới' }), newPassWrap, meter),
-                el('div', { class: 'auth-field' }, el('label', { text: 'Nhập lại mật khẩu mới' }), confirmPassWrap),
-                factor ? el('div', { class: 'auth-field' }, el('label', { text: 'Mã 6 số Google Authenticator' }), totpPassInput) : null,
+                el('div', { class: 'auth-field' }, el('label', { text: t('auth.label.new_password') }), newPassWrap, meter),
+                el('div', { class: 'auth-field' }, el('label', { text: t('auth.label.confirm_new_password') }), confirmPassWrap),
                 el('div', { class: 'auth-actions' }, changePassBtn),
               ),
             ),
           );
 
-          // 3. Session lock policy & active sessions
+          // 2. Session lock policy & active sessions
           const prefs = state.prefs ?? getLocalPreferences();
           const idleSelect = el('select', {},
             ...[
@@ -1146,7 +981,7 @@ export function createAuthUi() {
 
           body.append(
             el('div', { class: 'auth-section' },
-              el('h3', { text: 'Khóa phiên 2FA & quản lý thiết bị' }),
+              el('h3', { text: 'Khóa phiên xác nhận Email & quản lý thiết bị' }),
               el('form', {
                 class: 'auth-form',
                 onsubmit: async (ev) => {
@@ -1158,7 +993,7 @@ export function createAuthUi() {
                       require2faEachTab: eachTabCheck.checked,
                     });
                     state = { ...state, prefs: updated };
-                    showNotice('Đã lưu thiết lập khóa phiên 2FA.');
+                    showNotice('Đã lưu thiết lập khóa phiên.');
                   } catch (error) {
                     showNotice(error.message, 'error');
                   } finally {
@@ -1166,8 +1001,8 @@ export function createAuthUi() {
                   }
                 },
               },
-                el('div', { class: 'auth-field' }, el('label', { text: 'Tự yêu cầu nhập lại mã 2FA sau khoảng thời gian' }), idleSelect),
-                el('label', { class: 'auth-check' }, eachTabCheck, el('span', { text: 'Yêu cầu xác nhận lại mã Google Authenticator mỗi khi mở tab mới' })),
+                el('div', { class: 'auth-field' }, el('label', { text: 'Tự yêu cầu xác nhận lại mã email sau khoảng thời gian' }), idleSelect),
+                el('label', { class: 'auth-check' }, eachTabCheck, el('span', { text: 'Yêu cầu xác nhận lại mã email mỗi khi mở tab mới' })),
                 el('div', { class: 'auth-actions' }, saveLockBtn),
               ),
               el('div', { class: 'auth-actions' },

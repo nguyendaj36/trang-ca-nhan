@@ -22,19 +22,20 @@ export const DEFAULT_APP_SETTINGS = {
   announcement: '',
 };
 
-const VERIFIED_AT_KEY = 'nguyendaj36-2fa-verified-at';
-const TAB_VERIFIED_KEY = 'nguyendaj36-2fa-tab-verified';
+const VERIFIED_AT_KEY = 'nguyendaj36-email-otp-verified-at';
+const TAB_VERIFIED_KEY = 'nguyendaj36-email-otp-tab-verified';
 const LOCAL_PREFS_KEY = 'nguyendaj36-user-preferences';
 
 export const EVENT_LABELS = {
   signup: 'Đăng ký tài khoản',
   password_login: 'Đăng nhập bằng mật khẩu',
-  '2fa_enrolled': 'Bật Google Authenticator (2FA)',
-  '2fa_verified': 'Xác thực mã 2FA thành công',
-  '2fa_failed': 'Nhập sai mã 2FA',
-  '2fa_rotated': 'Đổi thiết bị Google Authenticator',
+  email_otp_sent: 'Gửi mã xác nhận qua email',
+  email_otp_verified: 'Xác nhận mã email thành công',
+  email_otp_failed: 'Nhập sai mã xác nhận email',
+  '2fa_verified': 'Xác thực đăng nhập thành công',
+  '2fa_failed': 'Nhập sai mã xác thực',
   password_reset_requested: 'Yêu cầu khôi phục mật khẩu',
-  password_changed: 'Đổi mật khẩu (xác nhận email + 2FA)',
+  password_changed: 'Đổi mật khẩu (xác nhận qua email)',
   signout_others: 'Đăng xuất các thiết bị khác',
   logout: 'Đăng xuất',
 };
@@ -79,9 +80,31 @@ export function isSignupBlocked({ appSettings = DEFAULT_APP_SETTINGS } = {}) {
   return appSettings?.allow_signup === false;
 }
 
-export function normalizeTotpCode(raw) {
+export function normalizeEmailOtpCode(raw) {
   const digits = typeof raw === 'string' ? raw.replace(/[\s-]+/g, '').trim() : '';
-  return /^\d{6}$/.test(digits) ? digits : null;
+  return /^\d{6,8}$/.test(digits) ? digits : null;
+}
+
+export function parseJwtPayload(token) {
+  if (typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length < 2) return null;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const json = typeof atob === 'function'
+      ? decodeURIComponent(Array.from(atob(padded), (c) => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`).join(''))
+      : Buffer.from(padded, 'base64').toString('utf8');
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+export function hasEmailOtpAmr(accessToken) {
+  const payload = parseJwtPayload(accessToken);
+  const amr = Array.isArray(payload?.amr) ? payload.amr : [];
+  return amr.some((item) => item && item.method === 'otp');
 }
 
 export function validatePasswordStrength(password) {
@@ -121,15 +144,11 @@ export function mapAuthError(error) {
   if (lower.includes('invalid login credentials')) return 'Email hoặc mật khẩu không đúng.';
   if (lower.includes('email not confirmed')) return 'Email chưa được xác minh. Hãy mở hộp thư bấm liên kết xác nhận rồi đăng nhập lại.';
   if (lower.includes('user already registered') || lower.includes('already been registered')) return 'Email này đã được đăng ký tài khoản. Hãy chuyển sang đăng nhập.';
-  if (lower.includes('invalid totp') || lower.includes('mfa verification failed') || lower.includes('invalid_credentials') && lower.includes('mfa')) {
-    return 'Mã Google Authenticator 6 số không đúng hoặc đã hết hạn. Hãy nhập mã mới nhất trên ứng dụng.';
-  }
-  if (lower.includes('aal2') || lower.includes('mfa')) return 'Vui lòng xác thực mã 6 số Google Authenticator trước khi thực hiện thao tác này.';
-  if (lower.includes('reauthentication') || lower.includes('nonce') || lower.includes('otp_expired') || lower.includes('token has expired')) {
+  if (lower.includes('reauthentication') || lower.includes('nonce') || lower.includes('otp_expired') || lower.includes('token has expired') || lower.includes('invalid token') || lower.includes('token is invalid')) {
     return 'Mã xác nhận từ email không đúng hoặc đã hết hạn. Hãy bấm gửi lại mã xác nhận email.';
   }
   if (lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('for security purposes, you can only request this after')) {
-    return 'Bạn gửi yêu cầu hơi nhanh. Hãy chờ khoảng 60 giây rồi thử lại.';
+    return 'Bạn gửi yêu cầu hơi nhanh hoặc vượt giới hạn gửi email của máy chủ. Hãy chờ một lát rồi thử lại.';
   }
   if (lower.includes('same password') || lower.includes('different from the old password')) {
     return 'Mật khẩu mới cần khác mật khẩu hiện tại.';
@@ -195,8 +214,7 @@ export function evaluateAccessState({
   session = null,
   profile = null,
   appSettings = DEFAULT_APP_SETTINGS,
-  aal = null,
-  verifiedFactors = [],
+  emailOtpVerified = false,
   prefs = DEFAULT_PREFERENCES,
   lastVerifiedAt = 0,
   tabVerified = false,
@@ -224,18 +242,15 @@ export function evaluateAccessState({
   if (appSettings?.require_approval && profile?.is_approved === false && !isAdmin) {
     return { status: 'pending_approval', reason: 'awaiting_admin' };
   }
-  if (!Array.isArray(verifiedFactors) || verifiedFactors.length === 0) {
-    return { status: 'needs_2fa_enroll', reason: 'no_totp_factor' };
-  }
-  if (aal !== 'aal2') {
-    return { status: 'needs_2fa_verify', reason: 'aal1' };
+  if (!emailOtpVerified) {
+    return { status: 'needs_email_otp', reason: 'awaiting_email_code' };
   }
   const requireEachTab = Boolean(prefs.require2faEachTab || appSettings?.default_require_2fa_each_tab);
   if (requireEachTab && !tabVerified) {
-    return { status: 'needs_2fa_verify', reason: 'new_tab' };
+    return { status: 'needs_email_otp', reason: 'new_tab' };
   }
   if (prefs.idleLockMinutes > 0 && (!lastVerifiedAt || now - lastVerifiedAt > prefs.idleLockMinutes * 60_000)) {
-    return { status: 'needs_2fa_verify', reason: 'idle_timeout' };
+    return { status: 'needs_email_otp', reason: 'idle_timeout' };
   }
   if (requireAdmin && !isAdmin) {
     return { status: 'forbidden', reason: 'not_admin' };
@@ -288,6 +303,9 @@ export function getAuthService(config = authConfig) {
         });
         client.auth.onAuthStateChange((event, session) => {
           if (event === 'SIGNED_OUT') clearVerifiedMarks();
+          if (event === 'SIGNED_IN' && session?.access_token && hasEmailOtpAmr(session.access_token)) {
+            markVerifiedNow();
+          }
           for (const listener of listeners) {
             try { listener(event, session); } catch {}
           }
@@ -380,9 +398,7 @@ export function getAuthService(config = authConfig) {
         user: null,
         profile: null,
         appSettings: { ...DEFAULT_APP_SETTINGS },
-        aal: null,
-        verifiedFactors: [],
-        allFactors: [],
+        emailOtpVerified: false,
         prefs: getLocalPreferences(),
         access: evaluateAccessState({
           configured,
@@ -405,9 +421,7 @@ export function getAuthService(config = authConfig) {
         user: null,
         profile: null,
         appSettings,
-        aal: null,
-        verifiedFactors: [],
-        allFactors: [],
+        emailOtpVerified: false,
         prefs: getLocalPreferences(),
         access: evaluateAccessState({
           configured,
@@ -419,16 +433,9 @@ export function getAuthService(config = authConfig) {
       };
     }
 
-    const [{ data: aalData }, { data: factorsData }, profile] = await Promise.all([
-      client.auth.mfa.getAuthenticatorAssuranceLevel().catch(() => ({ data: null })),
-      client.auth.mfa.listFactors().catch(() => ({ data: null })),
-      fetchOrCreateProfile(client, session.user),
-    ]);
-
-    const totpFactors = factorsData?.totp ?? [];
-    const verifiedFactors = totpFactors.filter((f) => f.status === 'verified');
-    const aal = aalData?.currentLevel ?? 'aal1';
-    if (aal === 'aal2' && !readVerifiedAt()) {
+    const profile = await fetchOrCreateProfile(client, session.user);
+    const emailOtpVerified = hasEmailOtpAmr(session.access_token);
+    if (emailOtpVerified && !readVerifiedAt()) {
       try { localStorage.setItem(VERIFIED_AT_KEY, String(Date.now())); } catch {}
     }
 
@@ -441,8 +448,7 @@ export function getAuthService(config = authConfig) {
       session,
       profile,
       appSettings,
-      aal,
-      verifiedFactors,
+      emailOtpVerified,
       prefs,
       lastVerifiedAt: readVerifiedAt(),
       tabVerified: isTabVerified(),
@@ -455,9 +461,7 @@ export function getAuthService(config = authConfig) {
       user: session.user,
       profile,
       appSettings,
-      aal,
-      verifiedFactors,
-      allFactors: totpFactors,
+      emailOtpVerified,
       prefs,
       access,
     };
@@ -469,6 +473,20 @@ export function getAuthService(config = authConfig) {
       throw new Error('Chưa cấu hình kết nối Supabase trong tệp public/auth-config.mjs (xem supabase/SETUP.md).');
     }
     return client;
+  }
+
+  async function sendEmailOtpInternal(client, cleanEmail) {
+    const redirectTo = typeof location !== 'undefined'
+      ? `${location.origin}${location.pathname}`
+      : undefined;
+    const { error } = await client.auth.signInWithOtp({
+      email: cleanEmail,
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: redirectTo,
+      },
+    });
+    if (error) throw new Error(mapAuthError(error));
   }
 
   const service = {
@@ -528,74 +546,60 @@ export function getAuthService(config = authConfig) {
       if (error) throw new Error(mapAuthError(error));
     },
 
-    async signIn({ email, password }) {
+    async signIn({ email, password, requireAdmin = false }) {
       const client = await requireClient();
       const cleanEmail = String(email || '').trim().toLowerCase();
       if (!cleanEmail || !password) throw new Error('Hãy nhập đầy đủ email và mật khẩu.');
       const { error } = await client.auth.signInWithPassword({ email: cleanEmail, password });
       if (error) throw new Error(mapAuthError(error));
       clearVerifiedMarks();
-      await logEvent('password_login', 'success', 'Đã vượt bước mật khẩu, chờ xác nhận 2FA');
-      return getState();
-    },
+      await logEvent('password_login', 'success', 'Đã vượt bước mật khẩu, đang gửi mã xác nhận qua email');
 
-    async startTotpEnroll(friendlyName = 'Google Authenticator') {
-      const client = await requireClient();
-      const { data: list } = await client.auth.mfa.listFactors();
-      const unverified = (list?.all ?? []).filter((f) => f.factor_type === 'totp' && f.status === 'unverified');
-      for (const stale of unverified) {
-        await client.auth.mfa.unenroll({ factorId: stale.id }).catch(() => {});
+      let otpSent = false;
+      let otpWarning = '';
+      try {
+        await sendEmailOtpInternal(client, cleanEmail);
+        otpSent = true;
+        await logEvent('email_otp_sent', 'success', `Đã gửi mã xác nhận về ${cleanEmail}`);
+      } catch (otpError) {
+        otpWarning = otpError.message;
       }
-      const suffix = (list?.totp ?? []).some((f) => f.status === 'verified' && f.friendly_name === friendlyName)
-        ? ` (${new Date().toLocaleDateString('vi-VN')})`
-        : '';
-      const { data, error } = await client.auth.mfa.enroll({
-        factorType: 'totp',
-        friendlyName: `${friendlyName}${suffix}`,
-        issuer: 'nguyendaj36.id.vn',
-      });
-      if (error) throw new Error(mapAuthError(error));
+
       return {
-        factorId: data.id,
-        qrCode: data.totp.qr_code,
-        secret: data.totp.secret,
-        uri: data.totp.uri,
+        state: await getState({ requireAdmin }),
+        otpSent,
+        otpWarning,
       };
     },
 
-    async verifyTotp({ factorId, code, isEnroll = false }) {
+    async sendLoginEmailOtp(email) {
       const client = await requireClient();
-      const clean = normalizeTotpCode(code);
-      if (!clean) throw new Error('Mã xác nhận Google Authenticator phải gồm đúng 6 chữ số.');
-      const { error } = await client.auth.mfa.challengeAndVerify({ factorId, code: clean });
+      const { data: { session } } = await client.auth.getSession();
+      const cleanEmail = String(email || session?.user?.email || '').trim().toLowerCase();
+      if (!cleanEmail) throw new Error('Không xác định được email tài khoản.');
+      await sendEmailOtpInternal(client, cleanEmail);
+      await logEvent('email_otp_sent', 'success', `Gửi lại mã xác nhận về ${cleanEmail}`);
+    },
+
+    async verifyLoginEmailOtp({ email, code, requireAdmin = false }) {
+      const client = await requireClient();
+      const { data: { session } } = await client.auth.getSession();
+      const cleanEmail = String(email || session?.user?.email || '').trim().toLowerCase();
+      const cleanCode = normalizeEmailOtpCode(code);
+      if (!cleanEmail) throw new Error('Không xác định được email tài khoản.');
+      if (!cleanCode) throw new Error('Mã xác nhận từ email phải gồm 6 đến 8 chữ số.');
+      const { error } = await client.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanCode,
+        type: 'email',
+      });
       if (error) {
-        await logEvent('2fa_failed', 'failure', isEnroll ? 'Sai mã khi bật 2FA' : 'Sai mã xác nhận 2FA');
+        await logEvent('email_otp_failed', 'failure', 'Nhập sai hoặc hết hạn mã xác nhận email');
         throw new Error(mapAuthError(error));
       }
       markVerifiedNow();
-      await logEvent(isEnroll ? '2fa_enrolled' : '2fa_verified', 'success', isEnroll ? 'Kích hoạt Google Authenticator' : 'Xác nhận danh tính 2FA');
-      return getState();
-    },
-
-    async rotateTotp({ oldFactorId, currentCode, newFactorId, newCode }) {
-      const client = await requireClient();
-      const cleanOld = normalizeTotpCode(currentCode);
-      const cleanNew = normalizeTotpCode(newCode);
-      if (!cleanOld || !cleanNew) throw new Error('Hãy nhập đủ 6 chữ số cho cả mã cũ và mã mới.');
-      const checkOld = await client.auth.mfa.challengeAndVerify({ factorId: oldFactorId, code: cleanOld });
-      if (checkOld.error) {
-        await logEvent('2fa_failed', 'failure', 'Sai mã 2FA cũ khi đổi thiết bị');
-        throw new Error(`Mã 2FA cũ không đúng: ${mapAuthError(checkOld.error)}`);
-      }
-      const checkNew = await client.auth.mfa.challengeAndVerify({ factorId: newFactorId, code: cleanNew });
-      if (checkNew.error) {
-        throw new Error(`Mã 2FA mới không đúng: ${mapAuthError(checkNew.error)}`);
-      }
-      const removed = await client.auth.mfa.unenroll({ factorId: oldFactorId });
-      if (removed.error) throw new Error(mapAuthError(removed.error));
-      markVerifiedNow();
-      await logEvent('2fa_rotated', 'success', 'Đã chuyển sang thiết bị Google Authenticator mới');
-      return getState();
+      await logEvent('email_otp_verified', 'success', 'Xác nhận mã email thành công');
+      return getState({ requireAdmin });
     },
 
     async requestPasswordReset(email) {
@@ -612,24 +616,10 @@ export function getAuthService(config = authConfig) {
       if (error) throw new Error(mapAuthError(error));
     },
 
-    async completePasswordRecovery({ newPassword, totpCode }) {
+    async completePasswordRecovery({ newPassword }) {
       const client = await requireClient();
       const strength = validatePasswordStrength(newPassword);
       if (!strength.ok) throw new Error(`Mật khẩu mới cần ${strength.issues.join(', ')}.`);
-      const state = await getState();
-      if (state.verifiedFactors.length > 0) {
-        const clean = normalizeTotpCode(totpCode);
-        if (!clean) throw new Error('Tài khoản đang bật 2FA. Hãy nhập mã 6 số Google Authenticator để đặt lại mật khẩu.');
-        const { error: mfaErr } = await client.auth.mfa.challengeAndVerify({
-          factorId: state.verifiedFactors[0].id,
-          code: clean,
-        });
-        if (mfaErr) {
-          await logEvent('2fa_failed', 'failure', 'Sai mã 2FA khi khôi phục mật khẩu');
-          throw new Error(mapAuthError(mfaErr));
-        }
-        markVerifiedNow();
-      }
       const { error } = await client.auth.updateUser({ password: newPassword });
       if (error) throw new Error(mapAuthError(error));
       await logEvent('password_changed', 'success', 'Khôi phục mật khẩu qua email');
@@ -642,29 +632,15 @@ export function getAuthService(config = authConfig) {
       if (error) throw new Error(mapAuthError(error));
     },
 
-    async changePasswordWithEmailAnd2FA({ emailCode, newPassword, totpCode }) {
+    async changePasswordWithEmail({ emailCode, newPassword }) {
       const client = await requireClient();
       const nonce = String(emailCode || '').replace(/\s+/g, '').trim();
       if (!nonce) throw new Error('Hãy nhập mã xác nhận đã gửi về email của bạn.');
       const strength = validatePasswordStrength(newPassword);
       if (!strength.ok) throw new Error(`Mật khẩu mới cần ${strength.issues.join(', ')}.`);
-      const state = await getState();
-      if (state.verifiedFactors.length > 0) {
-        const clean = normalizeTotpCode(totpCode);
-        if (!clean) throw new Error('Hãy nhập mã 6 số Google Authenticator để xác nhận đổi mật khẩu.');
-        const { error: mfaErr } = await client.auth.mfa.challengeAndVerify({
-          factorId: state.verifiedFactors[0].id,
-          code: clean,
-        });
-        if (mfaErr) {
-          await logEvent('2fa_failed', 'failure', 'Sai mã 2FA khi đổi mật khẩu');
-          throw new Error(mapAuthError(mfaErr));
-        }
-        markVerifiedNow();
-      }
       const { error } = await client.auth.updateUser({ password: newPassword, nonce });
       if (error) throw new Error(mapAuthError(error));
-      await logEvent('password_changed', 'success', 'Đổi mật khẩu (đã xác nhận email + 2FA)');
+      await logEvent('password_changed', 'success', 'Đổi mật khẩu (đã xác nhận email)');
       return getState();
     },
 

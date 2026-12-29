@@ -66,7 +66,7 @@ export function filterAdminUsers(users, { query = '', filter = 'all' } = {}) {
     if (filter === 'active' && (u.is_banned || !u.is_approved)) return false;
     if (filter === 'pending' && (u.is_banned || u.is_approved)) return false;
     if (filter === 'banned' && !u.is_banned) return false;
-    if (filter === 'no_2fa' && u.has_2fa) return false;
+    if (filter === 'unverified' && u.email_confirmed_at) return false;
     if (!q) return true;
     const hay = `${u.email || ''} ${u.display_name || ''} ${u.admin_note || ''} ${u.ban_reason || ''}`.toLowerCase();
     return hay.includes(q);
@@ -81,7 +81,7 @@ export function countAdminUsersByFilter(users) {
     active: list.filter((u) => !u.is_banned && u.is_approved).length,
     pending: list.filter((u) => !u.is_banned && !u.is_approved).length,
     banned: list.filter((u) => u.is_banned).length,
-    no_2fa: list.filter((u) => !u.has_2fa).length,
+    unverified: list.filter((u) => !u.email_confirmed_at).length,
   };
 }
 
@@ -191,7 +191,7 @@ async function initAdminDashboard() {
       heroPillsEl.append(el('span', { class: 'admin-hero-pill warn', text: t('admin.pill.approval_manual') }));
     }
     if (s.default_require_2fa_each_tab) {
-      heroPillsEl.append(el('span', { class: 'admin-hero-pill', text: t('admin.pill.2fa_tab_on') }));
+      heroPillsEl.append(el('span', { class: 'admin-hero-pill', text: t('admin.pill.otp_tab_on') }));
     }
   }
 
@@ -246,11 +246,11 @@ async function initAdminDashboard() {
     }
 
     const totalUsers = Number(ov.totalUsers || 0);
-    const with2fa = Number(ov.usersWith2fa || 0);
-    const pct2fa = totalUsers > 0 ? Math.round((with2fa / totalUsers) * 100) : 0;
+    const verifiedUsers = Number(ov.emailVerifiedUsers ?? ov.usersWith2fa ?? 0);
+    const pctVerified = totalUsers > 0 ? Math.round((verifiedUsers / totalUsers) * 100) : 0;
     const pendingUsers = Number(ov.pendingUsers || 0);
     const bannedUsers = Number(ov.bannedUsers || 0);
-    const failed2fa = Number(ov.failed2fa24h || 0);
+    const failedOtp = Number(ov.failedOtp24h ?? ov.failed2fa24h ?? 0);
 
     const kpiGrid = el('div', { class: 'admin-kpi-grid' },
       el('button', { type: 'button', class: 'admin-kpi', onclick: () => jumpToUsers('all') },
@@ -261,7 +261,7 @@ async function initAdminDashboard() {
       el('button', { type: 'button', class: 'admin-kpi tone-ok', onclick: () => jumpToUsers('active') },
         el('span', { class: 'admin-kpi-label', text: t('admin.kpi.active_users') }),
         el('strong', { class: 'admin-kpi-value', text: String(ov.activeUsers ?? 0) }),
-        el('span', { class: 'admin-kpi-sub', text: t('admin.kpi.2fa_sub', { with2fa, total: totalUsers, pct: pct2fa }) }),
+        el('span', { class: 'admin-kpi-sub', text: t('admin.kpi.email_verified_sub', { verified: verifiedUsers, total: totalUsers, pct: pctVerified }) }),
       ),
       el('button', {
         type: 'button',
@@ -288,7 +288,7 @@ async function initAdminDashboard() {
       ),
       el('button', {
         type: 'button',
-        class: `admin-kpi ${failed2fa > 0 ? 'tone-warn' : ''}`.trim(),
+        class: `admin-kpi ${failedOtp > 0 ? 'tone-warn' : ''}`.trim(),
         onclick: async () => {
           state.logsSubtab = 'logins';
           state.logStatusFilter = 'failure';
@@ -297,9 +297,9 @@ async function initAdminDashboard() {
           await loadLogs();
         },
       },
-        el('span', { class: 'admin-kpi-label', text: t('admin.kpi.failed_2fa') }),
-        el('strong', { class: 'admin-kpi-value', text: String(failed2fa) }),
-        el('span', { class: 'admin-kpi-sub', text: failed2fa > 0 ? t('admin.kpi.failed_2fa_has') : t('admin.kpi.failed_2fa_empty') }),
+        el('span', { class: 'admin-kpi-label', text: t('admin.kpi.failed_otp') }),
+        el('strong', { class: 'admin-kpi-value', text: String(failedOtp) }),
+        el('span', { class: 'admin-kpi-sub', text: failedOtp > 0 ? t('admin.kpi.failed_otp_has') : t('admin.kpi.failed_otp_empty') }),
       ),
     );
 
@@ -330,7 +330,7 @@ async function initAdminDashboard() {
           el('span', { class: `adm-badge ${s.require_approval ? 'warn' : 'neutral'}`, text: s.require_approval ? 'Bắt buộc duyệt' : 'Tự động duyệt' }),
         ),
         el('li', { class: 'admin-status-item' },
-          el('span', { text: 'Bắt buộc 2FA mỗi khi mở tab mới' }),
+          el('span', { text: 'Bắt buộc xác nhận mã Email mỗi khi mở tab mới' }),
           el('span', { class: `adm-badge ${s.default_require_2fa_each_tab ? 'ok' : 'neutral'}`, text: s.default_require_2fa_each_tab ? 'Đang bật mặc định' : 'Theo cài đặt từng người' }),
         ),
         el('li', { class: 'admin-status-item' },
@@ -418,7 +418,6 @@ async function initAdminDashboard() {
         el('span', { text: `Tạo lúc: ${formatDateTime(user.created_at)} · Đăng nhập cuối: ${formatDateTime(user.last_sign_in_at)}` }),
         el('div', { class: 'auth-badges' },
           el('span', { class: `auth-badge ${user.email_confirmed_at ? 'ok' : 'warn'}`, text: user.email_confirmed_at ? 'Email đã xác minh' : 'Email chưa xác minh' }),
-          el('span', { class: `auth-badge ${user.has_2fa ? 'ok' : 'warn'}`, text: user.has_2fa ? '2FA Google Authenticator: Đã bật' : '2FA: Chưa bật' }),
         ),
       ),
     );
@@ -552,7 +551,7 @@ async function initAdminDashboard() {
       ['active', t('admin.users.filter_active', { n: counts.active })],
       ['pending', t('admin.users.filter_pending', { n: counts.pending })],
       ['banned', t('admin.users.filter_banned', { n: counts.banned })],
-      ['no_2fa', t('admin.users.filter_no2fa', { n: counts.no_2fa })],
+      ['unverified', t('admin.users.filter_unverified', { n: counts.unverified })],
     ];
 
     const pillsWrap = el('div', { class: 'admin-pills' },
@@ -637,7 +636,6 @@ async function initAdminDashboard() {
             el('td', {},
               el('div', { class: 'adm-badge-group' },
                 el('span', { class: `adm-badge ${u.email_confirmed_at ? 'ok' : 'warn'}`, text: u.email_confirmed_at ? 'Email ✓' : 'Chưa xác minh' }),
-                el('span', { class: `adm-badge ${u.has_2fa ? 'ok' : 'warn'}`, text: u.has_2fa ? '2FA ✓' : 'Chưa 2FA' }),
               ),
             ),
             el('td', { class: 'admin-time-cell' },
@@ -966,12 +964,12 @@ async function initAdminDashboard() {
           el('p', { class: 'admin-setting-hint', text: 'Người dùng mới sau khi xác minh email sẽ ở trạng thái "Chờ duyệt" cho đến khi bạn bấm Duyệt trong tab Người dùng.' }),
         ),
         el('div', { class: 'admin-setting-box' },
-          el('h3', { text: 'Chính sách bảo mật 2FA mặc định' }),
+          el('h3', { text: 'Chính sách xác nhận Email mặc định' }),
           el('label', { class: 'auth-check' },
             default2faTabCheck,
-            el('span', { text: 'Mặc định yêu cầu nhập lại mã Google Authenticator mỗi khi đóng/mở tab mới' }),
+            el('span', { text: 'Mặc định yêu cầu xác nhận mã Email mỗi khi đóng/mở tab mới' }),
           ),
-          el('p', { class: 'admin-setting-hint', text: 'Khi bật, mọi người dùng (bao gồm cả phiên mới mở lại tab trình duyệt) phải nhập lại mã 6 số Google Authenticator trước khi dùng công cụ.' }),
+          el('p', { class: 'admin-setting-hint', text: 'Khi bật, mọi người dùng (bao gồm cả phiên mới mở lại tab trình duyệt) phải nhập lại mã xác nhận gửi về email trước khi dùng công cụ.' }),
         ),
         el('div', { class: 'admin-setting-box' },
           el('h3', { text: 'Chế độ bảo trì' }),
