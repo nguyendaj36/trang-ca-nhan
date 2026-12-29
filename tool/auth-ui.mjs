@@ -5,10 +5,12 @@ import {
   getAuthService,
   getLocalPreferences,
   isProtectedPath,
+  mirrorPreferencesToLocal,
   normalizeTotpCode,
   shouldShowToolPreferencesTab,
   validatePasswordStrength,
 } from './auth-core.mjs';
+import { applyAppearanceAndLanguage, t } from './i18n.mjs';
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -101,8 +103,8 @@ function makePasswordInput(attrs = {}) {
   const eyeBtn = el('button', {
     type: 'button',
     class: 'auth-eye-btn',
-    'aria-label': 'Di chuột để xem mật khẩu',
-    title: 'Di chuột vào để xem mật khẩu',
+    'aria-label': t('auth.eye_hover'),
+    title: t('auth.eye_hover'),
   }, createEyeSvg(false));
 
   const setVisible = (visible) => {
@@ -135,15 +137,16 @@ export function createAuthUi() {
   function updateSettingsButtonIndicators(state) {
     const buttons = document.querySelectorAll('#site-settings-btn');
     for (const btn of buttons) {
+      btn.textContent = t('nav.settings');
       if (state?.access?.status === 'unlocked') {
         btn.dataset.authDot = 'verified';
-        btn.title = `Cài đặt · Đã xác thực 2FA (${state.user?.email || ''})`;
+        btn.title = `${t('nav.settings')} · 2FA (${state.user?.email || ''})`;
       } else if (state?.user) {
         btn.dataset.authDot = 'partial';
-        btn.title = `Cài đặt · Đã đăng nhập (${state.user.email}), cần xác nhận 2FA`;
+        btn.title = `${t('nav.settings')} · ${state.user.email}`;
       } else {
         delete btn.dataset.authDot;
-        btn.title = 'Cài đặt tài khoản & bảo mật 2FA';
+        btn.title = t('settings.title');
       }
     }
   }
@@ -198,31 +201,31 @@ export function createAuthUi() {
       const allowSignup = canShowSignupOption({ requireAdmin, appSettings: currentState.appSettings });
       if (!allowSignup && view === 'signup') view = 'login';
 
-      let titleText = requireAdmin ? 'Đăng nhập Quản trị viên' : 'Yêu cầu đăng nhập để sử dụng tính năng này';
-      let subtitleText = requireAdmin ? 'Chỉ dành cho tài khoản Admin đã được cấp quyền và xác thực Google Authenticator.' : '';
+      let titleText = requireAdmin ? t('auth.title.admin_login') : t('auth.title.login');
+      let subtitleText = requireAdmin ? t('auth.subtitle.admin_login') : '';
       if (view === 'verify_2fa') {
-        titleText = 'Xác thực 2 lớp (Google Authenticator)';
-        subtitleText = 'Nhập mã 6 số từ ứng dụng Google Authenticator để hoàn tất đăng nhập.';
+        titleText = t('auth.title.verify_2fa');
+        subtitleText = t('auth.subtitle.verify_2fa');
       } else if (view === 'enroll_2fa') {
-        titleText = 'Thiết lập Google Authenticator (2FA)';
-        subtitleText = 'Liên kết ứng dụng Google Authenticator để bảo vệ tài khoản.';
+        titleText = t('auth.title.enroll_2fa');
+        subtitleText = t('auth.subtitle.enroll_2fa');
       } else if (view === 'forgot') {
-        titleText = 'Khôi phục mật khẩu';
-        subtitleText = 'Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu.';
+        titleText = t('auth.title.forgot');
+        subtitleText = t('auth.subtitle.forgot');
       } else if (view === 'recovery') {
-        titleText = 'Đặt lại mật khẩu mới';
-        subtitleText = 'Liên kết khôi phục đã được xác nhận.';
+        titleText = t('auth.title.recovery');
+        subtitleText = t('auth.subtitle.recovery');
       } else if (view === 'verify_email') {
-        titleText = 'Xác minh email';
-        subtitleText = 'Kiểm tra hộp thư của bạn để kích hoạt tài khoản.';
+        titleText = t('auth.title.verify_email');
+        subtitleText = t('auth.subtitle.verify_email');
       } else if (view === 'banned') {
-        titleText = 'Tài khoản đã bị khóa';
+        titleText = t('auth.title.banned');
       } else if (view === 'pending_approval') {
-        titleText = 'Tài khoản đang chờ phê duyệt';
+        titleText = t('auth.title.pending');
       } else if (view === 'maintenance') {
-        titleText = 'Hệ thống đang bảo trì';
+        titleText = t('auth.title.maintenance');
       } else if (view === 'forbidden') {
-        titleText = 'Không có quyền truy cập (403)';
+        titleText = t('auth.title.forbidden');
       }
 
       const head = el('div', { class: 'auth-head' },
@@ -230,7 +233,7 @@ export function createAuthUi() {
           el('h2', { text: titleText }),
           subtitleText ? el('p', { text: subtitleText }) : null,
         ),
-        !blocking && onClose ? el('button', { type: 'button', class: 'auth-close', 'aria-label': 'Đóng', text: '×', onclick: onClose }) : null,
+        !blocking && onClose ? el('button', { type: 'button', class: 'auth-close', 'aria-label': t('auth.btn.close'), text: '×', onclick: onClose }) : null,
       );
 
       const body = el('div', { class: 'auth-body' });
@@ -533,16 +536,16 @@ export function createAuthUi() {
         // Only show Đăng nhập | Tạo tài khoản tabs when signup is allowed (never on /admin/)
         if (allowSignup) {
           const tabs = el('div', { class: 'auth-tabs auth-tabs-segmented', role: 'tablist' },
-            el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'login'), text: 'Đăng nhập', onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); } }),
-            el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'signup'), text: 'Tạo tài khoản', onclick: () => { feedback = { text: '', tone: '' }; view = 'signup'; render(); } }),
+            el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'login'), text: t('auth.tab.login'), onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); } }),
+            el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'signup'), text: t('auth.tab.signup'), onclick: () => { feedback = { text: '', tone: '' }; view = 'signup'; render(); } }),
           );
           body.append(tabs);
         }
 
         if (view === 'login') {
-          const emailInput = el('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'Nhập email của bạn' });
-          const { input: passInput, wrap: passWrap } = makePasswordInput({ autocomplete: 'current-password', required: true, placeholder: 'Nhập mật khẩu' });
-          const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: 'Đăng nhập' });
+          const emailInput = el('input', { type: 'email', autocomplete: 'username', required: true, placeholder: t('auth.placeholder.email') });
+          const { input: passInput, wrap: passWrap } = makePasswordInput({ autocomplete: 'current-password', required: true, placeholder: t('auth.placeholder.password') });
+          const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: t('auth.btn.login') });
           body.append(el('form', {
             class: 'auth-form',
             onsubmit: async (ev) => {
@@ -565,25 +568,25 @@ export function createAuthUi() {
               }
             },
           },
-            el('div', { class: 'auth-field' }, el('label', { text: 'Email' }), emailInput),
+            el('div', { class: 'auth-field' }, el('label', { text: t('auth.label.email') }), emailInput),
             el('div', { class: 'auth-field' },
-              el('label', { text: 'Mật khẩu' }),
+              el('label', { text: t('auth.label.password') }),
               passWrap,
               el('div', { class: 'auth-forgot-row' },
-                el('button', { type: 'button', class: 'auth-subtle-link', text: 'Quên mật khẩu?', onclick: () => { feedback = { text: '', tone: '' }; view = 'forgot'; render(); } }),
+                el('button', { type: 'button', class: 'auth-subtle-link', text: t('auth.forgot_link'), onclick: () => { feedback = { text: '', tone: '' }; view = 'forgot'; render(); } }),
               ),
             ),
             submitBtn,
           ));
           queueMicrotask(() => emailInput.focus());
         } else if (view === 'signup') {
-          const nameInput = el('input', { type: 'text', autocomplete: 'name', required: true, maxlength: '80', placeholder: 'Tên hiển thị của bạn' });
-          const emailInput = el('input', { type: 'email', autocomplete: 'email', required: true, placeholder: 'Nhập email của bạn' });
-          const { input: passInput, wrap: passWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Ít nhất 8 ký tự' });
-          const { input: confirmInput, wrap: confirmWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Nhập lại mật khẩu' });
+          const nameInput = el('input', { type: 'text', autocomplete: 'name', required: true, maxlength: '80', placeholder: t('auth.placeholder.name') });
+          const emailInput = el('input', { type: 'email', autocomplete: 'email', required: true, placeholder: t('auth.placeholder.email') });
+          const { input: passInput, wrap: passWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: t('auth.placeholder.min8') });
+          const { input: confirmInput, wrap: confirmWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: t('auth.placeholder.confirm') });
           const meter = el('div', { class: 'auth-strength' });
           attachPasswordStrengthMeter(passInput, meter);
-          const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: 'Tạo tài khoản' });
+          const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: t('auth.btn.signup') });
           body.append(el('form', {
             class: 'auth-form',
             onsubmit: async (ev) => {
@@ -611,10 +614,10 @@ export function createAuthUi() {
               }
             },
           },
-            el('div', { class: 'auth-field' }, el('label', { text: 'Tên hiển thị' }), nameInput),
-            el('div', { class: 'auth-field' }, el('label', { text: 'Email' }), emailInput),
-            el('div', { class: 'auth-field' }, el('label', { text: 'Mật khẩu' }), passWrap, meter),
-            el('div', { class: 'auth-field' }, el('label', { text: 'Nhập lại mật khẩu' }), confirmWrap),
+            el('div', { class: 'auth-field' }, el('label', { text: t('auth.label.name') }), nameInput),
+            el('div', { class: 'auth-field' }, el('label', { text: t('auth.label.email') }), emailInput),
+            el('div', { class: 'auth-field' }, el('label', { text: t('auth.label.password') }), passWrap, meter),
+            el('div', { class: 'auth-field' }, el('label', { text: t('auth.label.confirm_password') }), confirmWrap),
             submitBtn,
           ));
           queueMicrotask(() => nameInput.focus());
@@ -623,8 +626,8 @@ export function createAuthUi() {
 
       if (blocking) {
         body.append(el('div', { class: 'auth-wall-footer' },
-          el('a', { href: '/cong-cu/', text: '← Quay về trang Công cụ' }),
-          el('span', { text: 'Bảo vệ bằng bcrypt + Google Authenticator 2FA' }),
+          el('a', { href: '/cong-cu/', text: t('footer.back_tools') }),
+          el('span', { text: t('auth.wall_footer_note') }),
         ));
       }
 
@@ -701,18 +704,19 @@ export function createAuthUi() {
 
       const head = el('div', { class: 'auth-head' },
         el('div', {},
-          el('h2', { text: 'Cài đặt tài khoản & bảo mật' }),
-          el('p', { text: state.user ? `${state.profile?.display_name || state.user.email} · ${state.user.email}` : 'Quản lý tài khoản, xác thực 2FA Google Authenticator và lịch sử đăng nhập.' }),
+          el('h2', { text: t('settings.title') }),
+          el('p', { text: state.user ? `${state.profile?.display_name || state.user.email} · ${state.user.email}` : t('settings.subtitle_guest') }),
         ),
-        el('button', { type: 'button', class: 'auth-close', 'aria-label': 'Đóng', text: '×', onclick: () => settingsDialog.close() }),
+        el('button', { type: 'button', class: 'auth-close', 'aria-label': t('auth.btn.close'), text: '×', onclick: () => settingsDialog.close() }),
       );
 
       const body = el('div', { class: 'auth-body' });
       const tabs = el('div', { class: 'auth-tabs', role: 'tablist' },
-        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'account'), text: 'Tài khoản', onclick: () => { activeTab = 'account'; notice = { text: '', tone: '' }; render(); } }),
-        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'security'), text: 'Bảo mật & 2FA', onclick: () => { activeTab = 'security'; notice = { text: '', tone: '' }; render(); } }),
-        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'history'), text: 'Lịch sử đăng nhập', onclick: () => { activeTab = 'history'; notice = { text: '', tone: '' }; if (historyRows === null && state.user) loadHistory(); else render(); } }),
-        showToolPrefs ? el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'prefs'), text: 'Tùy chọn khác', onclick: () => { activeTab = 'prefs'; notice = { text: '', tone: '' }; render(); } }) : null,
+        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'account'), text: t('settings.tab.account'), onclick: () => { activeTab = 'account'; notice = { text: '', tone: '' }; render(); } }),
+        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'security'), text: t('settings.tab.security'), onclick: () => { activeTab = 'security'; notice = { text: '', tone: '' }; render(); } }),
+        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'history'), text: t('settings.tab.history'), onclick: () => { activeTab = 'history'; notice = { text: '', tone: '' }; if (historyRows === null && state.user) loadHistory(); else render(); } }),
+        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'appearance'), text: t('settings.tab.appearance'), onclick: () => { activeTab = 'appearance'; notice = { text: '', tone: '' }; render(); } }),
+        showToolPrefs ? el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'prefs'), text: t('settings.tab.tool_prefs'), onclick: () => { activeTab = 'prefs'; notice = { text: '', tone: '' }; render(); } }) : null,
       );
       body.append(tabs);
       const noticeSlot = el('div', { class: 'auth-feedback-slot', hidden: !notice.text });
@@ -729,7 +733,7 @@ export function createAuthUi() {
         }
       };
 
-      if (!state.configured && activeTab !== 'prefs') {
+      if (!state.configured && activeTab !== 'prefs' && activeTab !== 'appearance') {
         body.append(createNotice('Chưa cấu hình Supabase trong public/auth-config.mjs (xem hướng dẫn supabase/SETUP.md).', 'warn'));
       }
 
@@ -739,13 +743,13 @@ export function createAuthUi() {
           const allowSignupHere = canShowSignupOption({ requireAdmin: isAdminPage, appSettings: state.appSettings });
           body.append(
             el('div', { class: 'auth-section' },
-              el('h3', { text: 'Bạn chưa đăng nhập' }),
-              el('p', { text: isAdminPage ? 'Đăng nhập bằng tài khoản Quản trị viên (Admin) kèm Google Authenticator (2FA).' : 'Đăng nhập hoặc tạo tài khoản mới kèm Google Authenticator (2FA) để mở Trình luyện đề TOEIC và đồng bộ cài đặt, lịch sử đăng nhập.' }),
+              el('h3', { text: t('settings.not_logged_in') }),
+              el('p', { text: isAdminPage ? t('settings.not_logged_in_admin_desc') : t('settings.not_logged_in_desc') }),
               el('div', { class: 'auth-actions' },
                 el('button', {
                   type: 'button',
                   class: 'auth-btn primary',
-                  text: allowSignupHere ? 'Đăng nhập / Tạo tài khoản' : 'Đăng nhập',
+                  text: allowSignupHere ? t('settings.login_or_signup') : t('auth.btn.login'),
                   onclick: () => {
                     settingsDialog.close();
                     openAuthModal({
@@ -770,21 +774,21 @@ export function createAuthUi() {
               el('div', { class: 'auth-profile-meta' },
                 el('strong', { text: displayName }),
                 el('span', { text: state.user.email }),
-                el('span', { text: `Ngày tạo: ${formatDateTime(state.user.created_at)}` }),
+                el('span', { text: `${t('settings.profile.created_at')} ${formatDateTime(state.user.created_at)}` }),
                 el('div', { class: 'auth-badges' },
-                  state.profile?.role === 'admin' ? el('span', { class: 'auth-badge ok', text: 'Quản trị viên (Admin)' }) : null,
-                  el('span', { class: `auth-badge ${has2fa ? 'ok' : 'warn'}`, text: has2fa ? '2FA Google Authenticator: Đang bật' : '2FA: Chưa bật' }),
-                  el('span', { class: `auth-badge ${verifiedNow ? 'ok' : 'warn'}`, text: verifiedNow ? 'Phiên hiện tại: Đã xác thực 2FA' : 'Phiên hiện tại: Chưa nhập mã 2FA' }),
+                  state.profile?.role === 'admin' ? el('span', { class: 'auth-badge ok', text: t('settings.profile.badge_admin') }) : null,
+                  el('span', { class: `auth-badge ${has2fa ? 'ok' : 'warn'}`, text: has2fa ? t('settings.profile.badge_2fa_on') : t('settings.profile.badge_2fa_off') }),
+                  el('span', { class: `auth-badge ${verifiedNow ? 'ok' : 'warn'}`, text: verifiedNow ? t('settings.profile.badge_session_ok') : t('settings.profile.badge_session_pending') }),
                 ),
               ),
             ),
           );
 
           const nameInput = el('input', { type: 'text', value: displayName, required: true, maxlength: '80' });
-          const saveBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Cập nhật hồ sơ' });
+          const saveBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: t('settings.profile.save') });
           body.append(
             el('div', { class: 'auth-section' },
-              el('h3', { text: 'Thông tin cá nhân' }),
+              el('h3', { text: t('settings.profile.title') }),
               el('form', {
                 class: 'auth-form',
                 onsubmit: async (ev) => {
@@ -801,19 +805,19 @@ export function createAuthUi() {
                   }
                 },
               },
-                el('div', { class: 'auth-field' }, el('label', { text: 'Tên hiển thị' }), nameInput),
-                el('div', { class: 'auth-field' }, el('label', { text: 'Email tài khoản' }), el('input', { type: 'email', value: state.user.email, disabled: true })),
+                el('div', { class: 'auth-field' }, el('label', { text: t('auth.label.name') }), nameInput),
+                el('div', { class: 'auth-field' }, el('label', { text: t('settings.profile.email') }), el('input', { type: 'email', value: state.user.email, disabled: true })),
                 el('div', { class: 'auth-actions' },
                   saveBtn,
                   state.profile?.role === 'admin' ? el('a', {
                     href: '/admin/',
                     class: 'auth-btn',
-                    text: 'Mở trang Quản trị',
+                    text: t('settings.profile.open_admin'),
                   }) : null,
                   !verifiedNow ? el('button', {
                     type: 'button',
                     class: 'auth-btn',
-                    text: 'Xác thực mã 2FA ngay',
+                    text: t('settings.profile.verify_now'),
                     onclick: () => {
                       settingsDialog.close();
                       openAuthModal({ onUnlocked: () => openSettingsModal('account') });
@@ -822,7 +826,7 @@ export function createAuthUi() {
                   el('button', {
                     type: 'button',
                     class: 'auth-btn danger',
-                    text: 'Đăng xuất',
+                    text: t('auth.btn.logout'),
                     onclick: async () => {
                       state = await auth.signOut({ scope: 'local' });
                       updateSettingsButtonIndicators(state);
@@ -836,6 +840,119 @@ export function createAuthUi() {
             ),
           );
         }
+      } else if (activeTab === 'appearance') {
+        const prefs = state.prefs ?? getLocalPreferences();
+
+        const applyVisualChange = async (partial) => {
+          const updatedLocal = mirrorPreferencesToLocal({ ...prefs, ...partial });
+          state = { ...state, prefs: updatedLocal };
+          applyAppearanceAndLanguage(updatedLocal);
+          updateSettingsButtonIndicators(state);
+          notice = { text: state.user ? t('appearance.saved_cloud') : t('appearance.saved_local'), tone: '' };
+          render();
+          if (state.user) {
+            try {
+              const synced = await auth.updatePreferences(partial);
+              state = { ...state, prefs: synced };
+            } catch (error) {
+              showNotice(error.message, 'error');
+            }
+          }
+        };
+
+        body.append(
+          el('div', { class: 'auth-section' },
+            el('h3', { text: t('appearance.lang_title') }),
+            el('p', { text: t('appearance.lang_desc') }),
+            el('div', { class: 'auth-choice-grid' },
+              el('button', {
+                type: 'button',
+                class: 'auth-choice-card',
+                'aria-pressed': String((prefs.language || 'vi') === 'vi'),
+                text: `VN · ${t('appearance.lang_vi')}`,
+                onclick: () => applyVisualChange({ language: 'vi' }),
+              }),
+              el('button', {
+                type: 'button',
+                class: 'auth-choice-card',
+                'aria-pressed': String(prefs.language === 'en'),
+                text: `EN · ${t('appearance.lang_en')}`,
+                onclick: () => applyVisualChange({ language: 'en' }),
+              }),
+            ),
+          ),
+          el('div', { class: 'auth-section' },
+            el('h3', { text: t('appearance.theme_title') }),
+            el('p', { text: t('appearance.theme_desc') }),
+            el('div', { class: 'auth-choice-grid' },
+              el('button', {
+                type: 'button',
+                class: 'auth-choice-card',
+                'aria-pressed': String((prefs.theme || 'light') === 'light'),
+                text: `☀ ${t('appearance.theme_light')}`,
+                onclick: () => applyVisualChange({ theme: 'light' }),
+              }),
+              el('button', {
+                type: 'button',
+                class: 'auth-choice-card',
+                'aria-pressed': String(prefs.theme === 'dark'),
+                text: `☾ ${t('appearance.theme_dark')}`,
+                onclick: () => applyVisualChange({ theme: 'dark' }),
+              }),
+              el('button', {
+                type: 'button',
+                class: 'auth-choice-card',
+                'aria-pressed': String(prefs.theme === 'system'),
+                text: `◐ ${t('appearance.theme_system')}`,
+                onclick: () => applyVisualChange({ theme: 'system' }),
+              }),
+            ),
+          ),
+          el('div', { class: 'auth-section' },
+            el('h3', { text: t('appearance.accent_title') }),
+            el('p', { text: t('appearance.accent_desc') }),
+            el('div', { class: 'auth-choice-grid' },
+              ...[
+                ['default', t('appearance.accent_default')],
+                ['forest', t('appearance.accent_forest')],
+                ['ocean', t('appearance.accent_ocean')],
+              ].map(([id, label]) => el('button', {
+                type: 'button',
+                class: 'auth-choice-card',
+                'aria-pressed': String((prefs.accent || 'default') === id),
+                onclick: () => applyVisualChange({ accent: id }),
+              },
+                el('span', { class: `auth-swatch ${id}`, 'aria-hidden': 'true' }),
+                el('span', { text: label }),
+              )),
+            ),
+          ),
+          el('div', { class: 'auth-section' },
+            el('h3', { text: t('appearance.font_title') }),
+            el('p', { text: t('appearance.font_desc') }),
+            el('div', { class: 'auth-choice-grid' },
+              ...[
+                ['small', t('appearance.font_small')],
+                ['normal', t('appearance.font_normal')],
+                ['large', t('appearance.font_large')],
+              ].map(([size, label]) => el('button', {
+                type: 'button',
+                class: 'auth-choice-card',
+                'aria-pressed': String((prefs.fontSize || 'normal') === size),
+                text: label,
+                onclick: () => applyVisualChange({ fontSize: size }),
+              })),
+            ),
+            el('div', { class: 'auth-actions' },
+              el('button', {
+                type: 'button',
+                class: 'auth-btn',
+                text: t('appearance.reset'),
+                onclick: () => applyVisualChange({ language: 'vi', theme: 'light', accent: 'default', fontSize: 'normal' }),
+              }),
+            ),
+          ),
+        );
       } else if (activeTab === 'security') {
         if (!state.user) {
           body.append(createNotice('Hãy đăng nhập tài khoản để quản lý mật khẩu, Google Authenticator (2FA) và phiên đăng nhập.', 'warn'));
@@ -1235,21 +1352,24 @@ export function createAuthUi() {
 
   // Used on / and /cong-cu/
   async function initPublicSiteAuth() {
+    applyAppearanceAndLanguage(getLocalPreferences());
     bindSettingsButtons();
     bindProtectedLinks();
     watchRecoveryEvent();
     const state = await auth.getState();
+    applyAppearanceAndLanguage(state.prefs ?? getLocalPreferences());
     updateSettingsButtonIndicators(state);
   }
 
   // Used on /c/tDPZmkPxYt3y/, /c/PfiCdzKgbXp_/, /tool/, and /admin/ (direct link protection!)
   async function guardProtectedToolPage({ requireAdmin = false } = {}) {
+    applyAppearanceAndLanguage(getLocalPreferences());
     bindSettingsButtons();
     watchRecoveryEvent();
     let checkingEl = el('div', { class: 'auth-checking-wall' },
       el('div', { class: 'auth-checking-card' },
         el('span', { class: 'auth-spinner', 'aria-hidden': 'true' }),
-        el('span', { text: requireAdmin ? 'Đang kiểm tra quyền Quản trị viên & xác thực 2FA…' : 'Đang kiểm tra phiên đăng nhập và xác thực 2FA…' }),
+        el('span', { text: requireAdmin ? t('auth.checking_admin') : t('auth.checking_tool') }),
       ),
     );
     document.body.dataset.authState = 'checking';

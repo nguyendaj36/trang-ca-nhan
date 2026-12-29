@@ -1,5 +1,6 @@
 import { EVENT_LABELS, getAuthService } from './auth-core.mjs';
 import { createAuthUi } from './auth-ui.mjs';
+import { onUiPreferencesChange, t } from './i18n.mjs';
 
 const AUDIT_ACTION_LABELS = {
   update_user: 'Cập nhật tài khoản người dùng',
@@ -110,10 +111,12 @@ async function initAdminDashboard() {
   };
   const userDialog = document.querySelector('#admin-user-dialog');
 
-  if (identityEl) {
+  const updateIdentityText = () => {
+    if (!identityEl) return;
     const name = unlockedState.profile?.display_name || unlockedState.user?.email || 'Admin';
-    identityEl.textContent = `Đăng nhập với quyền Quản trị viên: ${name} (${unlockedState.user?.email || ''}) · Đã xác thực Google Authenticator (AAL2)`;
-  }
+    identityEl.textContent = t('admin.identity', { name, email: unlockedState.user?.email || '' });
+  };
+  updateIdentityText();
 
   const state = {
     activeTab: 'overview',
@@ -149,18 +152,18 @@ async function initAdminDashboard() {
     heroPillsEl.append(
       el('span', {
         class: `admin-hero-pill ${s.maintenance_mode ? 'err' : ''}`.trim(),
-        text: s.maintenance_mode ? 'Bảo trì: ĐANG BẬT' : 'Hệ thống: Hoạt động',
+        text: s.maintenance_mode ? t('admin.pill.maintenance_on') : t('admin.pill.system_ok'),
       }),
       el('span', {
         class: `admin-hero-pill ${s.allow_signup ? '' : 'warn'}`.trim(),
-        text: s.allow_signup ? 'Đăng ký: Đang mở' : 'Đăng ký: Đã đóng',
+        text: s.allow_signup ? t('admin.pill.signup_on') : t('admin.pill.signup_off'),
       }),
     );
     if (s.require_approval) {
-      heroPillsEl.append(el('span', { class: 'admin-hero-pill warn', text: 'Duyệt tài khoản: Thủ công' }));
+      heroPillsEl.append(el('span', { class: 'admin-hero-pill warn', text: t('admin.pill.approval_manual') }));
     }
     if (s.default_require_2fa_each_tab) {
-      heroPillsEl.append(el('span', { class: 'admin-hero-pill', text: '2FA mỗi tab: Bật' }));
+      heroPillsEl.append(el('span', { class: 'admin-hero-pill', text: t('admin.pill.2fa_tab_on') }));
     }
   }
 
@@ -223,37 +226,37 @@ async function initAdminDashboard() {
 
     const kpiGrid = el('div', { class: 'admin-kpi-grid' },
       el('button', { type: 'button', class: 'admin-kpi', onclick: () => jumpToUsers('all') },
-        el('span', { class: 'admin-kpi-label', text: 'Tổng tài khoản' }),
+        el('span', { class: 'admin-kpi-label', text: t('admin.kpi.total_users') }),
         el('strong', { class: 'admin-kpi-value', text: String(totalUsers) }),
-        el('span', { class: 'admin-kpi-sub', text: `Gồm ${ov.adminUsers ?? 0} quản trị viên (Admin)` }),
+        el('span', { class: 'admin-kpi-sub', text: t('admin.kpi.admins_sub', { count: ov.adminUsers ?? 0 }) }),
       ),
       el('button', { type: 'button', class: 'admin-kpi tone-ok', onclick: () => jumpToUsers('active') },
-        el('span', { class: 'admin-kpi-label', text: 'Đang hoạt động' }),
+        el('span', { class: 'admin-kpi-label', text: t('admin.kpi.active_users') }),
         el('strong', { class: 'admin-kpi-value', text: String(ov.activeUsers ?? 0) }),
-        el('span', { class: 'admin-kpi-sub', text: `Đã bật 2FA: ${with2fa}/${totalUsers} (${pct2fa}%)` }),
+        el('span', { class: 'admin-kpi-sub', text: t('admin.kpi.2fa_sub', { with2fa, total: totalUsers, pct: pct2fa }) }),
       ),
       el('button', {
         type: 'button',
         class: `admin-kpi ${pendingUsers > 0 ? 'tone-warn' : ''}`.trim(),
         onclick: () => jumpToUsers('pending'),
       },
-        el('span', { class: 'admin-kpi-label', text: 'Chờ phê duyệt' }),
+        el('span', { class: 'admin-kpi-label', text: t('admin.kpi.pending') }),
         el('strong', { class: 'admin-kpi-value', text: String(pendingUsers) }),
-        el('span', { class: 'admin-kpi-sub', text: pendingUsers > 0 ? 'Bấm để xem & duyệt tài khoản' : 'Không có yêu cầu tồn đọng' }),
+        el('span', { class: 'admin-kpi-sub', text: pendingUsers > 0 ? t('admin.kpi.pending_sub_has') : t('admin.kpi.pending_sub_empty') }),
       ),
       el('button', {
         type: 'button',
         class: `admin-kpi ${bannedUsers > 0 ? 'tone-err' : ''}`.trim(),
         onclick: () => jumpToUsers('banned'),
       },
-        el('span', { class: 'admin-kpi-label', text: 'Tài khoản bị khóa' }),
+        el('span', { class: 'admin-kpi-label', text: t('admin.kpi.banned') }),
         el('strong', { class: 'admin-kpi-value', text: String(bannedUsers) }),
-        el('span', { class: 'admin-kpi-sub', text: bannedUsers > 0 ? 'Bấm để xem danh sách bị khóa' : 'Chưa có tài khoản nào bị khóa' }),
+        el('span', { class: 'admin-kpi-sub', text: bannedUsers > 0 ? t('admin.kpi.banned_sub_has') : t('admin.kpi.banned_sub_empty') }),
       ),
       el('button', { type: 'button', class: 'admin-kpi', onclick: () => { state.logsSubtab = 'logins'; switchTab('logs'); } },
-        el('span', { class: 'admin-kpi-label', text: 'Đăng nhập (24 giờ)' }),
+        el('span', { class: 'admin-kpi-label', text: t('admin.kpi.logins_24h') }),
         el('strong', { class: 'admin-kpi-value', text: String(ov.logins24h ?? 0) }),
-        el('span', { class: 'admin-kpi-sub', text: `7 ngày gần nhất: ${ov.logins7d ?? 0} lượt` }),
+        el('span', { class: 'admin-kpi-sub', text: t('admin.kpi.logins_7d', { count: ov.logins7d ?? 0 }) }),
       ),
       el('button', {
         type: 'button',
@@ -266,17 +269,17 @@ async function initAdminDashboard() {
           await loadLogs();
         },
       },
-        el('span', { class: 'admin-kpi-label', text: 'Sai mã 2FA (24 giờ)' }),
+        el('span', { class: 'admin-kpi-label', text: t('admin.kpi.failed_2fa') }),
         el('strong', { class: 'admin-kpi-value', text: String(failed2fa) }),
-        el('span', { class: 'admin-kpi-sub', text: failed2fa > 0 ? 'Bấm để kiểm tra nhật ký lỗi' : 'Chưa phát hiện lượt nhập sai' }),
+        el('span', { class: 'admin-kpi-sub', text: failed2fa > 0 ? t('admin.kpi.failed_2fa_has') : t('admin.kpi.failed_2fa_empty') }),
       ),
     );
 
     const s = ov.settings || {};
     const policyCard = el('section', { class: 'admin-card' },
       el('div', { class: 'admin-card-head' },
-        el('h2', { text: 'Trạng thái hệ thống' }),
-        el('button', { type: 'button', class: 'admin-mini-btn primary', text: 'Chỉnh cài đặt', onclick: () => switchTab('settings') }),
+        el('h2', { text: t('admin.overview.system_status') }),
+        el('button', { type: 'button', class: 'admin-mini-btn primary', text: t('admin.overview.edit_settings'), onclick: () => switchTab('settings') }),
       ),
       el('ul', { class: 'admin-status-list' },
         el('li', { class: 'admin-status-item' },
@@ -307,10 +310,10 @@ async function initAdminDashboard() {
     const recentAudits = state.auditLogs.slice(0, 4);
     const activityCard = el('section', { class: 'admin-card' },
       el('div', { class: 'admin-card-head' },
-        el('h2', { text: 'Hoạt động gần đây' }),
-        el('button', { type: 'button', class: 'admin-mini-btn', text: 'Xem toàn bộ nhật ký →', onclick: () => switchTab('logs') }),
+        el('h2', { text: t('admin.overview.recent_activity') }),
+        el('button', { type: 'button', class: 'admin-mini-btn', text: t('admin.overview.view_all_logs'), onclick: () => switchTab('logs') }),
       ),
-      el('h3', { text: 'Đăng nhập & xác thực mới nhất' }),
+      el('h3', { text: t('admin.overview.latest_logins') }),
       recentLogins.length === 0
         ? el('p', { class: 'admin-muted', text: 'Chưa có lịch sử đăng nhập nào được ghi nhận.' })
         : el('ul', { class: 'admin-feed' },
@@ -485,25 +488,25 @@ async function initAdminDashboard() {
     const card = el('section', { class: 'admin-card' });
     const head = el('div', { class: 'admin-card-head' },
       el('div', {},
-        el('h2', { text: 'Quản lý người dùng' }),
-        el('p', { class: 'admin-muted', text: `Hiển thị ${filtered.length} / ${counts.all} tài khoản. Mọi thay đổi đều được ghi vào nhật ký kiểm toán.` }),
+        el('h2', { text: t('admin.users.title') }),
+        el('p', { class: 'admin-muted', text: t('admin.users.subtitle', { shown: filtered.length, total: counts.all }) }),
       ),
     );
 
     const searchInput = el('input', {
       type: 'search',
       class: 'admin-search',
-      placeholder: 'Tìm theo email, tên hiển thị hoặc ghi chú…',
+      placeholder: t('admin.users.search'),
       value: state.userQuery,
     });
 
     const filterDefs = [
-      ['all', `Tất cả (${counts.all})`],
-      ['admin', `Admin (${counts.admin})`],
-      ['active', `Hoạt động (${counts.active})`],
-      ['pending', `Chờ duyệt (${counts.pending})`],
-      ['banned', `Bị khóa (${counts.banned})`],
-      ['no_2fa', `Chưa bật 2FA (${counts.no_2fa})`],
+      ['all', t('admin.users.filter_all', { n: counts.all })],
+      ['admin', t('admin.users.filter_admin', { n: counts.admin })],
+      ['active', t('admin.users.filter_active', { n: counts.active })],
+      ['pending', t('admin.users.filter_pending', { n: counts.pending })],
+      ['banned', t('admin.users.filter_banned', { n: counts.banned })],
+      ['no_2fa', t('admin.users.filter_no2fa', { n: counts.no_2fa })],
     ];
 
     const pillsWrap = el('div', { class: 'admin-pills' },
@@ -598,8 +601,8 @@ async function initAdminDashboard() {
             el('td', {},
               el('div', { class: 'admin-row-actions' },
                 quickApproveBtn,
-                el('button', { type: 'button', class: 'admin-mini-btn primary', text: 'Quản lý', onclick: () => openUserEditorModal(u) }),
-                el('button', { type: 'button', class: 'admin-mini-btn', text: 'Lịch sử', onclick: () => jumpToUserLogs(u) }),
+                el('button', { type: 'button', class: 'admin-mini-btn primary', text: t('admin.users.manage'), onclick: () => openUserEditorModal(u) }),
+                el('button', { type: 'button', class: 'admin-mini-btn', text: t('admin.users.history'), onclick: () => jumpToUserLogs(u) }),
               ),
             ),
           ),
@@ -609,11 +612,11 @@ async function initAdminDashboard() {
       const table = el('table', { class: 'admin-table' },
         el('thead', {},
           el('tr', {},
-            el('th', { text: 'Tài khoản' }),
-            el('th', { text: 'Vai trò & Trạng thái' }),
-            el('th', { text: 'Bảo mật' }),
-            el('th', { text: 'Hoạt động' }),
-            el('th', { text: 'Thao tác' }),
+            el('th', { text: t('admin.users.col_account') }),
+            el('th', { text: t('admin.users.col_role') }),
+            el('th', { text: t('admin.users.col_security') }),
+            el('th', { text: t('admin.users.col_activity') }),
+            el('th', { text: t('admin.users.col_actions') }),
           ),
         ),
         tbody,
@@ -644,7 +647,7 @@ async function initAdminDashboard() {
         class: 'admin-subtab',
         role: 'tab',
         'aria-selected': String(state.logsSubtab === 'logins'),
-        text: `Lịch sử đăng nhập (${state.loginLogs.length})`,
+        text: t('admin.logs.subtab_logins', { n: state.loginLogs.length }),
         onclick: () => { state.logsSubtab = 'logins'; renderLogs(); },
       }),
       el('button', {
@@ -652,15 +655,15 @@ async function initAdminDashboard() {
         class: 'admin-subtab',
         role: 'tab',
         'aria-selected': String(state.logsSubtab === 'audits'),
-        text: `Nhật ký quản trị (${state.auditLogs.length})`,
+        text: t('admin.logs.subtab_audits', { n: state.auditLogs.length }),
         onclick: () => { state.logsSubtab = 'audits'; renderLogs(); },
       }),
     );
 
     const head = el('div', { class: 'admin-card-head' },
       el('div', {},
-        el('h2', { text: 'Nhật ký đăng nhập & kiểm toán' }),
-        el('p', { class: 'admin-muted', text: 'Theo dõi mọi lượt đăng nhập, xác thực 2FA thất bại và thao tác quản trị (không thể tự sửa/xóa).' }),
+        el('h2', { text: t('admin.logs.title') }),
+        el('p', { class: 'admin-muted', text: t('admin.logs.subtitle') }),
       ),
       subtabs,
     );
@@ -823,8 +826,8 @@ async function initAdminDashboard() {
     card.append(
       el('div', { class: 'admin-card-head' },
         el('div', {},
-          el('h2', { text: 'Cài đặt hệ thống toàn trang' }),
-          el('p', { class: 'admin-muted', text: 'Áp dụng tức thì cho tất cả người dùng khi đăng ký hoặc mở công cụ TOEIC. Tài khoản Admin luôn bỏ qua chế độ bảo trì và chờ duyệt.' }),
+          el('h2', { text: t('admin.settings.title') }),
+          el('p', { class: 'admin-muted', text: t('admin.settings.subtitle') }),
         ),
       ),
     );
@@ -871,14 +874,14 @@ async function initAdminDashboard() {
       announcementCount.textContent = `${announcementInput.value.length} / 300`;
     });
 
-    const saveBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Lưu cài đặt hệ thống' });
+    const saveBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: t('admin.settings.save') });
 
     const form = el('form', {
       class: 'auth-form',
       onsubmit: async (ev) => {
         ev.preventDefault();
         saveBtn.disabled = true;
-        saveBtn.textContent = 'Đang lưu…';
+        saveBtn.textContent = t('admin.settings.saving');
         try {
           const updated = await auth.adminUpdateAppSettings({
             allowSignup: allowSignupCheck.checked,
@@ -898,7 +901,7 @@ async function initAdminDashboard() {
           showSettingsFeedback(error.message, 'error');
         } finally {
           saveBtn.disabled = false;
-          saveBtn.textContent = 'Lưu cài đặt hệ thống';
+          saveBtn.textContent = t('admin.settings.save');
         }
       },
     },
@@ -991,7 +994,7 @@ async function initAdminDashboard() {
     state.loading = true;
     if (refreshBtn) {
       refreshBtn.disabled = true;
-      refreshBtn.textContent = 'Đang tải…';
+      refreshBtn.textContent = t('admin.loading');
     }
     try {
       const [overview, users, loginLogs, auditLogs] = await Promise.all([
@@ -1021,7 +1024,7 @@ async function initAdminDashboard() {
       state.loading = false;
       if (refreshBtn) {
         refreshBtn.disabled = false;
-        refreshBtn.textContent = '↻ Làm mới';
+        refreshBtn.textContent = t('admin.refresh');
       }
       renderActivePanel();
     }
@@ -1031,6 +1034,13 @@ async function initAdminDashboard() {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   }
   refreshBtn?.addEventListener('click', () => refreshAllData());
+  onUiPreferencesChange(() => {
+    updateIdentityText();
+    renderHeroPills();
+    updateTabCounts();
+    if (refreshBtn && !state.loading) refreshBtn.textContent = t('admin.refresh');
+    renderActivePanel();
+  });
 
   await refreshAllData();
 }

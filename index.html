@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-i18n-title="home.title">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,31 +7,31 @@
   <meta name="description" content="Trang cá nhân của nguyendaj36, người xây dựng các công cụ web để học và luyện tiếng Anh.">
   <title>Giới thiệu · nguyendaj36</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./site.css">
+  <link rel="stylesheet" href="./site.css?v=theme-1">
   <link rel="stylesheet" href="./tool/auth.css">
   <script type="module" src="./tool/site-auth.mjs"></script>
 </head>
 <body>
-  <a class="skip" href="#main">Đến nội dung</a>
+  <a class="skip" href="#main" data-i18n="nav.skip">Đến nội dung</a>
   <header class="mast">
     <a class="brand" href="./"><img src="./favicon.svg" width="30" height="30" alt="">nguyendaj36</a>
     <nav aria-label="Điều hướng chính">
-      <button type="button" id="site-settings-btn" class="nav-settings-btn" aria-haspopup="dialog">⚙ Cài đặt</button>
-      <a href="./" aria-current="page">Giới thiệu</a>
-      <a href="./cong-cu/">Công cụ</a>
+      <button type="button" id="site-settings-btn" class="nav-settings-btn" aria-haspopup="dialog" data-i18n="nav.settings">⚙ Cài đặt</button>
+      <a href="./" aria-current="page" data-i18n="nav.about">Giới thiệu</a>
+      <a href="./cong-cu/" data-i18n="nav.tools">Công cụ</a>
     </nav>
     <a class="profile" href="https://github.com/nguyendaj36">GitHub <span aria-hidden="true">↗</span></a>
   </header>
   <main id="main">
     <section class="cover" aria-labelledby="intro">
       <div class="cover-copy">
-        <p class="kicker">Giới thiệu bản thân</p>
-        <h1 id="intro">Xin chào,<br><em>mình là</em><br><strong>nguyendaj36<span>.</span></strong></h1>
-        <a class="action" href="./cong-cu/">Khám phá công cụ <span aria-hidden="true">→</span></a>
+        <p class="kicker" data-i18n="home.kicker">Giới thiệu bản thân</p>
+        <h1 id="intro"><span data-i18n="home.hello">Xin chào,</span><br><em data-i18n="home.iam">mình là</em><br><strong>nguyendaj36<span>.</span></strong></h1>
+        <a class="action" href="./cong-cu/"><span data-i18n="home.cta">Khám phá công cụ</span> <span aria-hidden="true">→</span></a>
       </div>
       <div class="photo"><img src="./desk.jpg" width="1536" height="1024" alt="Tai nghe, bàn phím và cuốn sổ màu cam dưới nắng."></div>
     </section>
   </main>
-  <footer><span>© 2026 nguyendaj36</span><a href="./cong-cu/">Đến trang công cụ <span aria-hidden="true">→</span></a></footer>
+  <footer><span>© 2026 nguyendaj36</span><a href="./cong-cu/"><span data-i18n="footer.to_tools">Đến trang công cụ</span> <span aria-hidden="true">→</span></a></footer>
 </body>
 </html>

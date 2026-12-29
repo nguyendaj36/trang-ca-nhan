@@ -1,4 +1,23 @@
-/* Shared Auth Gate, 2FA Google Authenticator modal, and Account Settings panel */
+/* Shared Auth Gate, 2FA Google Authenticator modal, Account Settings, and Appearance tokens */
+:root {
+  --ui-accent: #a73520;
+  --ui-accent-hover: #872917;
+  --ui-accent-bar: #ce6240;
+}
+html[data-accent='forest'] {
+  --ui-accent: #1d6b45;
+  --ui-accent-hover: #155235;
+  --ui-accent-bar: #3ea36e;
+}
+html[data-accent='ocean'] {
+  --ui-accent: #1c5da6;
+  --ui-accent-hover: #144884;
+  --ui-accent-bar: #4286d4;
+}
+html[data-font-size='small'] { font-size: 92%; }
+html[data-font-size='normal'] { font-size: 100%; }
+html[data-font-size='large'] { font-size: 112%; }
+
 body[data-auth-state='checking'] main,
 body[data-auth-state='locked'] main {
   display: none !important;
@@ -52,8 +71,8 @@ body[data-auth-state='locked'] main {
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .nav-settings-btn:hover {
-  border-color: #a73520;
-  color: #a73520;
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
   background: #fffaf4;
 }
 .nav-settings-btn[data-auth-dot='verified']::after,
@@ -108,7 +127,7 @@ dialog.auth-dialog::backdrop {
   gap: 1rem;
   padding: 1.2rem 1.4rem;
   background: #26372e;
-  border-left: 0.38rem solid #ce6240;
+  border-left: 0.38rem solid var(--ui-accent-bar);
   color: #fffaf1;
 }
 .auth-head h2 {
@@ -329,11 +348,11 @@ dialog.auth-dialog::backdrop {
 .auth-btn:hover:not(:disabled) { background: #e8eff8; }
 .auth-btn:disabled { opacity: 0.6; cursor: default; }
 .auth-btn.primary {
-  background: #a73520;
-  border-color: #a73520;
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
   color: #fff;
 }
-.auth-btn.primary:hover:not(:disabled) { background: #872917; }
+.auth-btn.primary:hover:not(:disabled) { background: var(--ui-accent-hover); }
 .auth-btn.danger {
   background: #fff4f2;
   border-color: #e4b0a8;
@@ -513,4 +532,215 @@ dialog.auth-dialog::backdrop {
 
 #site-announcement-banner {
   margin-bottom: 0.9rem;
+}
+
+/* Appearance & Language option cards in Settings */
+.auth-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.55rem;
+}
+.auth-choice-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.68rem 0.78rem;
+  border-radius: 0.6rem;
+  border: 1.5px solid #cfd8cf;
+  background: #fff;
+  color: #222923;
+  font: 600 0.89rem/1.25 'Segoe UI', system-ui, sans-serif;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.auth-choice-card:hover {
+  border-color: var(--ui-accent);
+  background: #fafbf8;
+}
+.auth-choice-card[aria-pressed='true'] {
+  border-color: var(--ui-accent);
+  background: #f2f7f3;
+  color: #17271f;
+  box-shadow: 0 0 0 2px rgba(38, 55, 46, 0.14);
+}
+.auth-swatch {
+  width: 0.92rem;
+  height: 0.92rem;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+}
+.auth-swatch.default { background: #a73520; }
+.auth-swatch.forest { background: #1d6b45; }
+.auth-swatch.ocean { background: #1c5da6; }
+
+/* Dark theme for Auth modals, blocking walls, and Settings */
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+html[data-theme='dark'] .auth-checking-wall,
+html[data-theme='dark'] .auth-blocking-wall {
+  background: #131815;
+  color: #edf2ec;
+}
+html[data-theme='dark'] .auth-checking-card,
+html[data-theme='dark'] .auth-wall-card,
+html[data-theme='dark'] dialog.auth-dialog {
+  background: #1b221e;
+  border-color: #303d35;
+  color: #edf2ec;
+}
+html[data-theme='dark'] .auth-checking-card {
+  color: #edf2ec;
+}
+html[data-theme='dark'] .auth-spinner {
+  border-color: #d6e2d5;
+  border-right-color: transparent;
+}
+html[data-theme='dark'] .nav-settings-btn {
+  background: #1f2823;
+  border-color: #37463d;
+  color: #edf2ec;
+}
+html[data-theme='dark'] .nav-settings-btn:hover {
+  border-color: var(--ui-accent-bar);
+  color: #ffd7c9;
+  background: #28342d;
+}
+html[data-theme='dark'] .auth-head {
+  background: #14211b;
+  border-bottom: 1px solid #2b3b32;
+}
+html[data-theme='dark'] .auth-tabs {
+  border-bottom-color: #2d3a33;
+}
+html[data-theme='dark'] .auth-tabs-segmented {
+  background: #141a17;
+  border-color: #2d3a33;
+}
+html[data-theme='dark'] .auth-tab {
+  color: #b7c4b8;
+}
+html[data-theme='dark'] .auth-tab:hover {
+  background: #242f29;
+  color: #edf2ec;
+}
+html[data-theme='dark'] .auth-tab[aria-selected='true'] {
+  background: #2f473a;
+  color: #fffaf1;
+}
+html[data-theme='dark'] .auth-section {
+  background: #161d19;
+  border-color: #2d3a33;
+}
+html[data-theme='dark'] .auth-section h3,
+html[data-theme='dark'] .auth-field label {
+  color: #edf2ec;
+}
+html[data-theme='dark'] .auth-section p,
+html[data-theme='dark'] .auth-profile-meta span,
+html[data-theme='dark'] .auth-history-sub,
+html[data-theme='dark'] .auth-strength,
+html[data-theme='dark'] .auth-subtle-link {
+  color: #a4b3a6;
+}
+html[data-theme='dark'] .auth-subtle-link:hover {
+  color: var(--ui-accent-bar);
+}
+html[data-theme='dark'] .auth-field input,
+html[data-theme='dark'] .auth-field select {
+  background: #121815;
+  border-color: #35453c;
+  color: #edf2ec;
+}
+html[data-theme='dark'] .auth-field input:disabled {
+  background: #18201c;
+  color: #93a395;
+}
+html[data-theme='dark'] .auth-eye-btn {
+  color: #9fb0a3;
+}
+html[data-theme='dark'] .auth-eye-btn:hover,
+html[data-theme='dark'] .auth-eye-btn[data-visible='true'] {
+  background: #25312a;
+  color: #edf2ec;
+}
+html[data-theme='dark'] .auth-btn {
+  background: #232e28;
+  border-color: #384940;
+  color: #e6eee7;
+}
+html[data-theme='dark'] .auth-btn:hover:not(:disabled) {
+  background: #2d3b33;
+}
+html[data-theme='dark'] .auth-btn.primary {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  color: #fff;
+}
+html[data-theme='dark'] .auth-btn.primary:hover:not(:disabled) {
+  background: var(--ui-accent-hover);
+}
+html[data-theme='dark'] .auth-btn.danger {
+  background: #351e1c;
+  border-color: #6b342e;
+  color: #ffbcb5;
+}
+html[data-theme='dark'] .auth-btn.danger:hover:not(:disabled) {
+  background: #462623;
+}
+html[data-theme='dark'] .auth-profile-card {
+  background: #192620;
+  border-color: #2c4438;
+}
+html[data-theme='dark'] .auth-history-item {
+  background: #18201c;
+  border-color: #2d3a33;
+}
+html[data-theme='dark'] .auth-qr-box {
+  background: #161d19;
+  border-color: #2d3a33;
+}
+html[data-theme='dark'] .auth-secret-code {
+  background: #111714;
+  border-color: #314037;
+  color: #f4dfa5;
+}
+html[data-theme='dark'] .auth-notice {
+  background: #193125;
+  border-color: #2b5941;
+  color: #c2ebd4;
+}
+html[data-theme='dark'] .auth-notice.warn {
+  background: #312615;
+  border-color: #694e22;
+  color: #f9db9f;
+}
+html[data-theme='dark'] .auth-notice.error {
+  background: #351d1b;
+  border-color: #70332d;
+  color: #ffc2bc;
+}
+html[data-theme='dark'] .auth-badge.ok { background: #1d3c2b; color: #9de5bc; }
+html[data-theme='dark'] .auth-badge.warn { background: #3c2e16; color: #f6cf83; }
+html[data-theme='dark'] .auth-badge.err { background: #421f1c; color: #ffb3ab; }
+html[data-theme='dark'] .auth-wall-footer {
+  border-top-color: #2d3a33;
+  color: #a4b3a6;
+}
+html[data-theme='dark'] .auth-choice-card {
+  background: #18201c;
+  border-color: #324138;
+  color: #e4ece5;
+}
+html[data-theme='dark'] .auth-choice-card:hover {
+  border-color: var(--ui-accent-bar);
+  background: #202b25;
+}
+html[data-theme='dark'] .auth-choice-card[aria-pressed='true'] {
+  border-color: var(--ui-accent-bar);
+  background: #24342b;
+  color: #fffaf1;
+  box-shadow: 0 0 0 2px rgba(244, 223, 165, 0.16);
 }

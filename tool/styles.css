@@ -32,7 +32,7 @@ section { border-radius: .65rem; }
 .source-panel {
   padding: clamp(1.4rem, 5vw, 3rem);
   background: #26372e;
-  border-left: .4rem solid #ce6240;
+  border-left: .4rem solid var(--ui-accent-bar, #ce6240);
   color: #fffaf1;
 }
 
@@ -85,8 +85,8 @@ button {
 button:hover:not(:disabled) { background: #e9eff8; }
 button:disabled { cursor: default; }
 .export-actions button:disabled { color: #586881; }
-.primary { color: #fff; background: #a73520; border-color: #a73520; white-space: nowrap; }
-.primary:hover:not(:disabled) { background: #852816; }
+.primary { color: #fff; background: var(--ui-accent, #a73520); border-color: var(--ui-accent, #a73520); white-space: nowrap; }
+.primary:hover:not(:disabled) { background: var(--ui-accent-hover, #852816); }
 .source-panel .primary { background: #f4dfa5; border-color: #f4dfa5; color: #222923; }
 .source-panel .primary:hover:not(:disabled) { background: #fff0c7; }
 .primary:disabled { opacity: 0.7; }
@@ -294,3 +294,123 @@ main:has(.practice-board:not([hidden])) { width: min(100% - 2.5rem, 73rem); marg
   .input-row { align-items: stretch; flex-direction: column; }
   .test-bar { align-items: flex-start; }
 }
+
+/* Dark theme for TOEIC tool */
+html[data-theme='dark'] {
+  color: #edf2ec;
+  background: #131815;
+}
+html[data-theme='dark'] body {
+  background: #131815;
+  color: #edf2ec;
+}
+html[data-theme='dark'] a { color: #82b8f8; }
+html[data-theme='dark'] .app-nav { border-bottom-color: #34433a; }
+html[data-theme='dark'] .app-nav a { color: #d5dfd6; }
+html[data-theme='dark'] .app-nav a:hover { background: #222c26; }
+html[data-theme='dark'] .app-nav a[aria-current] { background: #edf2ec; color: #131815; }
+html[data-theme='dark'] .source-panel {
+  background: #18251e;
+  border-top: 1px solid #2b3e33;
+  border-right: 1px solid #2b3e33;
+  border-bottom: 1px solid #2b3e33;
+}
+html[data-theme='dark'] .results-panel {
+  background: #1b221e;
+  border-color: #2f3d35;
+}
+html[data-theme='dark'] input,
+html[data-theme='dark'] .exam-library select {
+  background: #121815;
+  border-color: #35453c;
+  color: #edf2ec;
+}
+html[data-theme='dark'] button {
+  background: #232e28;
+  border-color: #384940;
+  color: #e6eee7;
+}
+html[data-theme='dark'] button:hover:not(:disabled) { background: #2d3b33; }
+html[data-theme='dark'] .primary {
+  background: var(--ui-accent, #a73520);
+  border-color: var(--ui-accent, #a73520);
+  color: #fff;
+}
+html[data-theme='dark'] .primary:hover:not(:disabled) {
+  background: var(--ui-accent-hover, #852816);
+}
+html[data-theme='dark'] .source-panel .primary {
+  background: #f4dfa5;
+  border-color: #f4dfa5;
+  color: #1a211c;
+}
+html[data-theme='dark'] .status,
+html[data-theme='dark'] .result-source,
+html[data-theme='dark'] .inline-feedback,
+html[data-theme='dark'] .question-details,
+html[data-theme='dark'] .test-part-header p,
+html[data-theme='dark'] .batch-item-meta,
+html[data-theme='dark'] .batch-item-message,
+html[data-theme='dark'] .batch-empty,
+html[data-theme='dark'] .batch-done-summary {
+  color: #a6b4a8;
+}
+html[data-theme='dark'] .status,
+html[data-theme='dark'] .save-form,
+html[data-theme='dark'] .start-form,
+html[data-theme='dark'] .batch-toolbar {
+  border-top-color: #2d3a33;
+}
+html[data-theme='dark'] .status.error,
+html[data-theme='dark'] .inline-feedback.error { color: #ffaea6; }
+html[data-theme='dark'] .question,
+html[data-theme='dark'] .test-section,
+html[data-theme='dark'] .test-index,
+html[data-theme='dark'] .test-context,
+html[data-theme='dark'] .test-question,
+html[data-theme='dark'] .answer-choice,
+html[data-theme='dark'] .mode-options label,
+html[data-theme='dark'] .part-options label,
+html[data-theme='dark'] .batch-item,
+html[data-theme='dark'] .batch-done-dialog {
+  background: #171e1a;
+  border-color: #2f3d35;
+  color: #edf2ec;
+}
+html[data-theme='dark'] .test-context { background: #192823; }
+html[data-theme='dark'] .mode-options label:has(:checked),
+html[data-theme='dark'] .part-options label:has(:checked),
+html[data-theme='dark'] .listening-status,
+html[data-theme='dark'] .grade-summary,
+html[data-theme='dark'] .answer-choice.correct-choice {
+  background: #1a3326;
+  border-color: #2e6649;
+  color: #c7eed8;
+}
+html[data-theme='dark'] .answer-choice:has(input:checked) {
+  background: #1a2d40;
+  border-color: #3d75b5;
+}
+html[data-theme='dark'] .test-section-score { background: #121815; color: #edf2ec; }
+html[data-theme='dark'] .solution { color: #9de5bc; }
+html[data-theme='dark'] .save-path,
+html[data-theme='dark'] .batch-item-info strong { color: #edf2ec; }
+html[data-theme='dark'] .batch-chip { background: #171e1a; border-color: #34443b; color: #e2ebe3; }
+html[data-theme='dark'] .batch-chip[aria-pressed='true'] { background: #2f473a; border-color: #4f7761; color: #fffaf1; }
+html[data-theme='dark'] .batch-progress-box { background: #172720; border-color: #2a4a3a; }
+html[data-theme='dark'] .batch-progress-text { color: #bfead2; }
+html[data-theme='dark'] .batch-issues-box { background: #2b2114; border-color: #614721; }
+html[data-theme='dark'] .batch-issues-header h3 { color: #f6cf83; }
+html[data-theme='dark'] .batch-issue-row { color: #ded6c7; }
+html[data-theme='dark'] .batch-item[data-state='running'] { border-color: #3d7cc4; background: #172536; }
+html[data-theme='dark'] .batch-item[data-state='done'] { border-color: #2f6b4b; background: #172a20; }
+html[data-theme='dark'] .batch-item[data-state='warning'] { border-color: #6c4f20; background: #282115; }
+html[data-theme='dark'] .batch-item[data-state='error'] { border-color: #70332d; background: #2d1917; }
+html[data-theme='dark'] .batch-item[data-state='saved'] { background: #161d19; }
+html[data-theme='dark'] .batch-badge[data-state='saved'],
+html[data-theme='dark'] .batch-badge[data-state='done'] { background: #1d3c2b; color: #9de5bc; }
+html[data-theme='dark'] .batch-badge[data-state='pending'] { background: #25302a; color: #b7c4b8; }
+html[data-theme='dark'] .batch-badge[data-state='running'] { background: #1c3552; color: #9ecbff; }
+html[data-theme='dark'] .batch-badge[data-state='warning'],
+html[data-theme='dark'] .batch-badge[data-state='conflict'] { background: #3c2e16; color: #f6cf83; }
+html[data-theme='dark'] .batch-badge[data-state='error'] { background: #421f1c; color: #ffb3ab; }

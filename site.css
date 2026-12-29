@@ -97,3 +97,22 @@ h1 em { font-weight: normal; color: var(--rust); }
   .about dl { grid-template-columns: 1fr; gap: 1rem; }
   footer { gap: .75rem; flex-wrap: wrap; }
 }
+
+html[data-accent='forest'] { --rust: #1d6b45; }
+html[data-accent='ocean'] { --rust: #1c5da6; }
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #131815;
+  --ink: #edf2ec;
+  --muted: #a4b2a5;
+  --rust: #e27858;
+  --rule: #303d35;
+}
+html[data-theme='dark'][data-accent='forest'] { --rust: #52be85; }
+html[data-theme='dark'][data-accent='ocean'] { --rust: #63a7f2; }
+html[data-theme='dark'] .skip { background: #1b221e; color: var(--ink); }
+html[data-theme='dark'] .project { background: #19201c; }
+html[data-theme='dark'] .sleeve { background: #222d26; }
+html[data-theme='dark'] .action { background: #edf2ec; color: #131815; }
+html[data-theme='dark'] .action:hover { background: var(--rust); color: #fff; }

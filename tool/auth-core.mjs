@@ -1,6 +1,10 @@
 import { authConfig } from './auth-config.mjs';
 
 export const DEFAULT_PREFERENCES = {
+  language: 'vi',
+  theme: 'light',
+  fontSize: 'normal',
+  accent: 'default',
   idleLockMinutes: 0,
   require2faEachTab: false,
   defaultWaitSeconds: 5,
@@ -142,6 +146,10 @@ export function mapAuthError(error) {
 export function mergePreferences(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   return {
+    language: ['vi', 'en'].includes(src.language) ? src.language : 'vi',
+    theme: ['light', 'dark', 'system'].includes(src.theme) ? src.theme : 'light',
+    fontSize: ['small', 'normal', 'large'].includes(src.fontSize) ? src.fontSize : 'normal',
+    accent: ['default', 'forest', 'ocean'].includes(src.accent) ? src.accent : 'default',
     idleLockMinutes: [0, 15, 30, 60].includes(Number(src.idleLockMinutes)) ? Number(src.idleLockMinutes) : 0,
     require2faEachTab: Boolean(src.require2faEachTab),
     defaultWaitSeconds: Math.max(0, Math.min(60, Math.round(Number(src.defaultWaitSeconds ?? 5) || 0))),
@@ -167,6 +175,9 @@ export function mirrorPreferencesToLocal(prefs) {
     localStorage.setItem('toeic-batch-wait-seconds', String(clean.defaultWaitSeconds));
     localStorage.setItem('toeic-batch-reuse-completed', String(clean.reuseCompletedSessions));
   } catch {}
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    try { window.dispatchEvent(new CustomEvent('nguyendaj36:prefs-changed', { detail: clean })); } catch {}
+  }
   return clean;
 }
 

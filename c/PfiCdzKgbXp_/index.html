@@ -2,7 +2,8 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://*.supabase.co; img-src 'self' blob: data:; media-src blob:; form-action 'self'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8f5ec">
   <link rel="icon" type="image/svg+xml" href="/tool/favicon.svg">
   <title>Luyện đề</title>
   <link rel="stylesheet" href="/tool/styles.css">
@@ -12,28 +13,28 @@
 <body data-auth-state="checking">
   <main>
     <nav class="app-nav" aria-label="Công cụ">
-      <a id="catalog-link" href="/cong-cu/">← Công cụ</a>
-      <a href="/c/tDPZmkPxYt3y/" id="collect-tab">Lấy và lưu đề</a>
-      <a href="/c/tDPZmkPxYt3y/#hang-loat" id="batch-tab">Lấy hàng loạt</a>
-      <a href="/c/PfiCdzKgbXp_/" id="practice-tab" aria-current="page">Luyện đề</a>
-      <button type="button" id="site-settings-btn" class="nav-settings-btn tool-settings-btn" aria-haspopup="dialog">⚙ Cài đặt</button>
+      <a id="catalog-link" href="/cong-cu/" data-i18n="nav.back_tools">← Công cụ</a>
+      <a href="/c/tDPZmkPxYt3y/" id="collect-tab" data-i18n="toeic.tab.collect">Lấy và lưu đề</a>
+      <a href="/c/tDPZmkPxYt3y/#hang-loat" id="batch-tab" data-i18n="toeic.tab.batch">Lấy hàng loạt</a>
+      <a href="/c/PfiCdzKgbXp_/" id="practice-tab" data-i18n="toeic.tab.practice" aria-current="page">Luyện đề</a>
+      <button type="button" id="site-settings-btn" class="nav-settings-btn tool-settings-btn" aria-haspopup="dialog" data-i18n="nav.settings">⚙ Cài đặt</button>
     </nav>
     <div id="collect-view" class="app-view" hidden="">
     <section class="source-panel" aria-labelledby="app-title">
-      <h1 id="app-title">Lấy và lưu đề tiếng Anh</h1>
-      <p>Dán link để lấy câu hỏi, đáp án, hình ảnh và âm thanh có trên trang được hỗ trợ.</p>
+      <h1 id="app-title" data-i18n="toeic.collect.title">Lấy và lưu đề tiếng Anh</h1>
+      <p data-i18n="toeic.collect.desc">Dán link để lấy câu hỏi, đáp án, hình ảnh và âm thanh có trên trang được hỗ trợ.</p>
 
       <form id="source-form">
-        <label for="source-url">Link trang bài tập</label>
+        <label for="source-url" data-i18n="toeic.collect.url_label">Link trang bài tập</label>
         <div class="input-row">
           <input id="source-url" name="url" type="url" placeholder="https://…" required="" autocomplete="url" maxlength="2048" spellcheck="false">
-          <button type="submit" id="fetch-button" class="primary">Lấy bài tập</button>
+          <button type="submit" id="fetch-button" class="primary" data-i18n="toeic.collect.fetch">Lấy bài tập</button>
         </div>
         <p id="source-feedback" class="source-feedback" role="status" hidden=""></p>
         <div class="examples">
-          <button type="button" id="hosted-extension" hidden="">Tải tiện ích Chrome</button>
-          <button type="button" id="web-example">Dùng link mẫu</button>
-          <button type="button" id="offline-example">Xem mẫu ngoại tuyến</button>
+          <button type="button" id="hosted-extension" hidden="" data-i18n="toeic.collect.extension">Tải tiện ích Chrome</button>
+          <button type="button" id="web-example" data-i18n="toeic.collect.web_example">Dùng link mẫu</button>
+          <button type="button" id="offline-example" data-i18n="toeic.collect.offline_example">Xem mẫu ngoại tuyến</button>
         </div>
       </form>
 
@@ -41,27 +42,27 @@
 
     <section class="results-panel" aria-labelledby="results-title">
       <div class="results-header">
-        <h2 id="results-title">Kết quả</h2>
+        <h2 id="results-title" data-i18n="toeic.collect.results">Kết quả</h2>
         <div class="export-actions">
-          <button type="button" id="export-csv" disabled="">Tải CSV</button>
-          <button type="button" id="export-json" disabled="">Tải JSON</button>
+          <button type="button" id="export-csv" disabled="" data-i18n="toeic.collect.export_csv">Tải CSV</button>
+          <button type="button" id="export-json" disabled="" data-i18n="toeic.collect.export_json">Tải JSON</button>
         </div>
       </div>
-      <p id="status" class="status" role="status">Các câu hỏi trắc nghiệm và điền vào chỗ trống sẽ xuất hiện ở đây.</p>
+      <p id="status" class="status" role="status" data-i18n="toeic.collect.status_idle">Các câu hỏi trắc nghiệm và điền vào chỗ trống sẽ xuất hiện ở đây.</p>
       <div id="result-source" class="result-source" hidden=""></div>
       <form id="save-form" class="save-form" hidden="">
-        <label for="exam-name">Tên đề khi lưu</label>
+        <label for="exam-name" data-i18n="toeic.collect.exam_name">Tên đề khi lưu</label>
         <div class="input-row">
           <input id="exam-name" maxlength="100" required="" autocomplete="off" placeholder="Ví dụ: TOEIC Test 1">
-          <button type="submit" class="primary" id="save-exam">Chọn nơi lưu và lưu đề</button>
+          <button type="submit" class="primary" id="save-exam" data-i18n="toeic.collect.save_exam">Chọn nơi lưu và lưu đề</button>
         </div>
         <div class="save-options" id="save-options" hidden="">
-          <button type="button" id="save-zip" hidden="">Lưu đề ZIP</button>
-          <button type="button" id="toggle-save-path" aria-controls="save-path-field" aria-expanded="false">Nhập đường dẫn thư mục</button>
-          <button type="button" id="cancel-save-picker" hidden="">Hủy chọn thư mục</button>
+          <button type="button" id="save-zip" hidden="" data-i18n="toeic.collect.save_zip">Lưu đề ZIP</button>
+          <button type="button" id="toggle-save-path" aria-controls="save-path-field" aria-expanded="false" data-i18n="toeic.collect.enter_path">Nhập đường dẫn thư mục</button>
+          <button type="button" id="cancel-save-picker" hidden="" data-i18n="toeic.collect.cancel_picker">Hủy chọn thư mục</button>
         </div>
         <div class="save-path-field" id="save-path-field" hidden="">
-          <label for="parent-folder-path">Đường dẫn thư mục cha</label>
+          <label for="parent-folder-path" data-i18n="toeic.collect.parent_folder">Đường dẫn thư mục cha</label>
           <input id="parent-folder-path" placeholder="Ví dụ E:\Learn English\test" autocomplete="off" spellcheck="false">
         </div>
         <p id="save-feedback" class="inline-feedback" role="status"></p>
@@ -72,38 +73,38 @@
 
     <div id="batch-view" class="app-view" hidden="">
       <section class="source-panel" aria-labelledby="batch-title">
-        <h1 id="batch-title">Lấy hàng loạt đề TOEIC</h1>
-        <p>Tự động quét toàn bộ đề trên study.thaylongtoeic.com, bỏ qua đề đã có trên máy, tạo lượt thi, chờ nộp bài, mở giải thích chi tiết và lưu từng đề vào thư mục.</p>
+        <h1 id="batch-title" data-i18n="toeic.batch.title">Lấy hàng loạt đề TOEIC</h1>
+        <p data-i18n="toeic.batch.desc">Tự động quét toàn bộ đề trên study.thaylongtoeic.com, bỏ qua đề đã có trên máy, tạo lượt thi, chờ nộp bài, mở giải thích chi tiết và lưu từng đề vào thư mục.</p>
 
         <form id="batch-setup-form" class="batch-setup-form">
           <div class="batch-field">
-            <label for="batch-parent-path">Thư mục lưu đề</label>
+            <label for="batch-parent-path" data-i18n="toeic.batch.folder">Thư mục lưu đề</label>
             <div class="input-row">
               <input id="batch-parent-path" type="text" placeholder="Ví dụ: E:\Learn English\toeic\test" autocomplete="off" spellcheck="false">
-              <button type="button" id="batch-choose-folder">Chọn thư mục…</button>
+              <button type="button" id="batch-choose-folder" data-i18n="toeic.batch.choose_folder">Chọn thư mục…</button>
             </div>
           </div>
 
           <div class="batch-config-row">
             <div class="batch-field">
-              <label for="batch-code">Mã học viên (cho đề "Cho học viên")</label>
+              <label for="batch-code" data-i18n="toeic.batch.student_code">Mã học viên (cho đề "Cho học viên")</label>
               <input id="batch-code" type="text" autocomplete="off" spellcheck="false" maxlength="64">
             </div>
             <div class="batch-field batch-wait-field">
-              <label for="batch-wait-seconds">Chờ trước khi nộp (giây)</label>
+              <label for="batch-wait-seconds" data-i18n="toeic.batch.wait_seconds">Chờ trước khi nộp (giây)</label>
               <input id="batch-wait-seconds" type="number" min="0" max="60" step="1" value="5">
             </div>
           </div>
 
           <label class="checkbox batch-checkbox" for="batch-reuse-completed">
             <input type="checkbox" id="batch-reuse-completed" checked="">
-            <span>Tận dụng lượt thi đã hoàn thành trước đó (nếu có) để bỏ qua bước tạo lượt thi mới</span>
+            <span data-i18n="toeic.batch.reuse_completed">Tận dụng lượt thi đã hoàn thành trước đó (nếu có) để bỏ qua bước tạo lượt thi mới</span>
           </label>
 
           <div class="batch-setup-actions">
-            <button type="submit" id="batch-scan" class="primary">Quét danh sách đề</button>
-            <button type="button" id="batch-recheck-folder">Kiểm tra lại thư mục</button>
-            <button type="button" id="batch-hosted-extension" hidden="">Tải tiện ích Chrome</button>
+            <button type="submit" id="batch-scan" class="primary" data-i18n="toeic.batch.scan">Quét danh sách đề</button>
+            <button type="button" id="batch-recheck-folder" data-i18n="toeic.batch.recheck">Kiểm tra lại thư mục</button>
+            <button type="button" id="batch-hosted-extension" hidden="" data-i18n="toeic.collect.extension">Tải tiện ích Chrome</button>
           </div>
           <p id="batch-scan-feedback" class="source-feedback" role="status" hidden=""></p>
         </form>
@@ -111,14 +112,14 @@
 
       <section class="results-panel" aria-labelledby="batch-list-title">
         <div class="results-header">
-          <h2 id="batch-list-title">Danh sách đề</h2>
+          <h2 id="batch-list-title" data-i18n="toeic.batch.list_title">Danh sách đề</h2>
           <div class="actions">
-            <button type="button" id="batch-start" class="primary" disabled="">Bắt đầu tải</button>
-            <button type="button" id="batch-stop" disabled="">Dừng</button>
-            <button type="button" id="batch-retry-failed" hidden="">Thử lại đề lỗi</button>
+            <button type="button" id="batch-start" class="primary" disabled="" data-i18n="toeic.batch.start">Bắt đầu tải</button>
+            <button type="button" id="batch-stop" disabled="" data-i18n="toeic.batch.stop">Dừng</button>
+            <button type="button" id="batch-retry-failed" hidden="" data-i18n="toeic.batch.retry_failed">Thử lại đề lỗi</button>
           </div>
         </div>
-        <p id="batch-summary" class="status" role="status">Bấm "Quét danh sách đề" để lấy toàn bộ đề từ study.thaylongtoeic.com.</p>
+        <p id="batch-summary" class="status" role="status" data-i18n="toeic.batch.summary_idle">Bấm "Quét danh sách đề" để lấy toàn bộ đề từ study.thaylongtoeic.com.</p>
         <p id="batch-run-feedback" class="inline-feedback" role="status" hidden=""></p>
 
         <div id="batch-progress-box" class="batch-progress-box" hidden="">
@@ -129,8 +130,8 @@
 
         <div id="batch-issues-box" class="batch-issues-box" hidden="">
           <div class="batch-issues-header">
-            <h3 id="batch-issues-title">Cần chú ý</h3>
-            <button type="button" id="batch-clear-issues" hidden="">Xóa nhật ký lỗi cũ</button>
+            <h3 id="batch-issues-title" data-i18n="toeic.batch.issues_title">Cần chú ý</h3>
+            <button type="button" id="batch-clear-issues" hidden="" data-i18n="toeic.batch.clear_issues">Xóa nhật ký lỗi cũ</button>
           </div>
           <ul id="batch-issues-list" class="batch-issues-list"></ul>
         </div>
@@ -140,12 +141,12 @@
         <div class="batch-toolbar">
           <label class="checkbox" for="batch-only-missing">
             <input type="checkbox" id="batch-only-missing">
-            <span>Chỉ hiện đề chưa tải / thiếu file / lỗi</span>
+            <span data-i18n="toeic.batch.only_missing">Chỉ hiện đề chưa tải / thiếu file / lỗi</span>
           </label>
           <div class="actions">
-            <button type="button" id="batch-select-missing" disabled="">Chọn đề chưa tải &amp; thiếu file</button>
-            <button type="button" id="batch-select-visible" disabled="">Chọn mục đang lọc</button>
-            <button type="button" id="batch-clear-selection" disabled="">Bỏ chọn tất cả</button>
+            <button type="button" id="batch-select-missing" disabled="" data-i18n="toeic.batch.select_missing">Chọn đề chưa tải &amp; thiếu file</button>
+            <button type="button" id="batch-select-visible" disabled="" data-i18n="toeic.batch.select_visible">Chọn mục đang lọc</button>
+            <button type="button" id="batch-clear-selection" disabled="" data-i18n="toeic.batch.clear_selection">Bỏ chọn tất cả</button>
           </div>
         </div>
 
@@ -153,59 +154,59 @@
       </section>
 
       <dialog id="batch-done-dialog" class="batch-done-dialog" aria-labelledby="batch-done-title">
-        <h2 id="batch-done-title">Đã hoàn thành tải đề TOEIC</h2>
+        <h2 id="batch-done-title" data-i18n="toeic.batch.done_title">Đã hoàn thành tải đề TOEIC</h2>
         <p id="batch-done-summary" class="batch-done-summary"></p>
         <div class="actions batch-done-actions">
-          <button type="button" id="batch-done-retry" hidden="">Thử lại đề lỗi</button>
-          <button type="button" id="batch-done-close" class="primary">Đóng</button>
+          <button type="button" id="batch-done-retry" hidden="" data-i18n="toeic.batch.retry_failed">Thử lại đề lỗi</button>
+          <button type="button" id="batch-done-close" class="primary" data-i18n="toeic.batch.close">Đóng</button>
         </div>
       </dialog>
     </div>
 
     <div id="practice-view" class="app-view">
       <section class="source-panel practice-intro" aria-labelledby="practice-title">
-        <h1 id="practice-title">Luyện đề</h1>
-        <p>Chọn đề đã lưu để ôn từng Part hoặc thi thử cả đề.</p>
+        <h1 id="practice-title" data-i18n="toeic.practice.title">Luyện đề</h1>
+        <p data-i18n="toeic.practice.desc">Chọn đề đã lưu để ôn từng Part hoặc thi thử cả đề.</p>
       </section>
       <section id="practice-setup" class="results-panel" aria-labelledby="setup-title">
-        <h2 id="setup-title">Thiết lập bài làm</h2>
+        <h2 id="setup-title" data-i18n="toeic.practice.setup">Thiết lập bài làm</h2>
         <div class="actions">
-          <button type="button" id="open-exam">Chọn thư mục chứa đề</button>
-          <button type="button" id="open-json">Mở tệp JSON</button>
+          <button type="button" id="open-exam" data-i18n="toeic.practice.open_exam">Chọn thư mục chứa đề</button>
+          <button type="button" id="open-json" data-i18n="toeic.practice.open_json">Mở tệp JSON</button>
         </div>
         <input type="file" id="exam-files" webkitdirectory="" multiple="" hidden="">
         <input type="file" id="exam-json" accept=".json,application/json" hidden="">
-        <p id="library-status" class="inline-feedback" role="status">Chọn thư mục chứa các đề đã lưu để xem danh sách.</p>
+        <p id="library-status" class="inline-feedback" role="status" data-i18n="toeic.practice.library_idle">Chọn thư mục chứa các đề đã lưu để xem danh sách.</p>
         <div id="exam-library" class="exam-library" hidden="">
-          <label for="library-exam">Đề đã lưu</label>
+          <label for="library-exam" data-i18n="toeic.practice.saved_exam">Đề đã lưu</label>
           <select id="library-exam"></select>
         </div>
         <p id="setup-feedback" class="inline-feedback" role="status"></p>
         <form id="start-test" class="start-form">
           <fieldset id="mode-picker" class="mode-picker">
-            <legend>Chế độ làm bài</legend>
+            <legend data-i18n="toeic.practice.mode">Chế độ làm bài</legend>
             <div class="mode-options">
               <label><input type="radio" name="mode" value="study" checked="">
-                <span><strong>Ôn tập</strong>Chọn Part, nghe từng câu hoặc đoạn hội thoại bao nhiêu lần tùy ý.</span>
+                <span><strong data-i18n="toeic.practice.study">Ôn tập</strong><span data-i18n="toeic.practice.study_desc">Chọn Part, nghe từng câu hoặc đoạn hội thoại bao nhiêu lần tùy ý.</span></span>
               </label>
               <label><input type="radio" name="mode" value="mock">
-                <span><strong>Thi thử</strong>Làm cả đề. Câu hoặc nhóm câu được đảo trong từng Part. Phần nghe tự phát một lượt, sau đó chuyển sang Reading.</span>
+                <span><strong data-i18n="toeic.practice.mock">Thi thử</strong><span data-i18n="toeic.practice.mock_desc">Làm cả đề. Câu hoặc nhóm câu được đảo trong từng Part. Phần nghe tự phát một lượt, sau đó chuyển sang Reading.</span></span>
               </label>
             </div>
           </fieldset>
           <fieldset id="part-picker" class="part-picker" hidden="">
-            <legend>Chọn Part muốn làm</legend>
-            <label class="checkbox"><input type="checkbox" id="all-parts"> Chọn tất cả</label>
+            <legend data-i18n="toeic.practice.pick_parts">Chọn Part muốn làm</legend>
+            <label class="checkbox"><input type="checkbox" id="all-parts"> <span data-i18n="toeic.practice.all_parts">Chọn tất cả</span></label>
             <div id="part-options" class="part-options"></div>
             <p id="selection-summary" class="inline-feedback" role="status"></p>
           </fieldset>
           <div id="study-options">
-            <label for="minutes">Thời gian ôn tập (phút)</label>
+            <label for="minutes" data-i18n="toeic.practice.minutes">Thời gian ôn tập (phút)</label>
             <input id="minutes" type="number" min="1" max="600" step="1" value="120" required="">
-            <label class="checkbox" for="shuffle"><input type="checkbox" id="shuffle"> Trộn thứ tự câu hoặc nhóm câu trong từng Part</label>
+            <label class="checkbox" for="shuffle"><input type="checkbox" id="shuffle"> <span data-i18n="toeic.practice.shuffle">Trộn thứ tự câu hoặc nhóm câu trong từng Part</span></label>
           </div>
           <p id="mock-summary" class="inline-feedback" role="status" hidden=""></p>
-          <button type="submit" id="start-button" class="primary" disabled="">Bắt đầu ôn tập</button>
+          <button type="submit" id="start-button" class="primary" disabled="" data-i18n="toeic.practice.start">Bắt đầu ôn tập</button>
         </form>
       </section>
       <section id="practice-board" class="results-panel practice-board" aria-labelledby="active-title" hidden="">
@@ -213,8 +214,8 @@
           <div><h2 id="active-title"></h2><p id="progress" class="inline-feedback"></p></div>
           <div class="actions test-actions">
             <span id="remaining" class="timer" role="timer" aria-label="Thời gian còn lại"></span>
-            <button type="button" id="finish-test" class="primary">Nộp bài</button>
-            <button type="button" id="retry-test" hidden="">Thiết lập lượt mới</button>
+            <button type="button" id="finish-test" class="primary" data-i18n="toeic.practice.finish">Nộp bài</button>
+            <button type="button" id="retry-test" hidden="" data-i18n="toeic.practice.retry">Thiết lập lượt mới</button>
           </div>
         </header>
         <p id="listening-status" class="listening-status" role="status" hidden=""></p>
@@ -228,12 +229,12 @@
               <div id="active-question" class="test-questions"></div>
             </div>
             <div class="actions question-actions">
-              <button type="button" id="previous-question">Mục trước</button>
-              <button type="button" id="next-question">Mục tiếp</button>
+              <button type="button" id="previous-question" data-i18n="toeic.practice.prev">Mục trước</button>
+              <button type="button" id="next-question" data-i18n="toeic.practice.next">Mục tiếp</button>
             </div>
           </div>
           <aside class="test-index" aria-labelledby="test-index-title">
-            <h3 id="test-index-title">Câu hỏi trong Part</h3>
+            <h3 id="test-index-title" data-i18n="toeic.practice.questions_in_part">Câu hỏi trong Part</h3>
             <nav id="question-nav" class="question-nav" aria-labelledby="test-index-title"></nav>
           </aside>
         </div>

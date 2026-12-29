@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-i18n-title="admin.page_title">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://*.supabase.co; img-src 'self' blob: data:; form-action 'self'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8f5ec">
   <meta name="robots" content="noindex, nofollow">
   <title>Trang Quản trị · nguyendaj36</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
@@ -20,23 +21,23 @@
         <span>nguyendaj36</span>
       </a>
       <nav class="admin-nav-links" aria-label="Điều hướng quản trị">
-        <a href="/">Giới thiệu</a>
-        <a href="/cong-cu/">Công cụ</a>
-        <a href="/c/tDPZmkPxYt3y/">Trình luyện đề TOEIC</a>
-        <a href="/admin/" aria-current="page">Quản trị</a>
-        <button type="button" id="site-settings-btn" class="nav-settings-btn" aria-haspopup="dialog">⚙ Cài đặt</button>
+        <a href="/" data-i18n="nav.about">Giới thiệu</a>
+        <a href="/cong-cu/" data-i18n="nav.tools">Công cụ</a>
+        <a href="/c/tDPZmkPxYt3y/" data-i18n="nav.toeic">Trình luyện đề TOEIC</a>
+        <a href="/admin/" aria-current="page" data-i18n="nav.admin">Quản trị</a>
+        <button type="button" id="site-settings-btn" class="nav-settings-btn" aria-haspopup="dialog" data-i18n="nav.settings">⚙ Cài đặt</button>
       </nav>
     </header>
 
     <section class="admin-hero" aria-labelledby="admin-title">
       <div class="admin-hero-copy">
-        <p class="admin-kicker">Bảng điều khiển quản trị · Bảo vệ 2FA (AAL2)</p>
-        <h1 id="admin-title">Trang quản trị hệ thống</h1>
+        <p class="admin-kicker" data-i18n="admin.kicker">Bảng điều khiển quản trị · Bảo vệ 2FA (AAL2)</p>
+        <h1 id="admin-title" data-i18n="admin.title">Trang quản trị hệ thống</h1>
         <p id="admin-identity" class="admin-identity">Đang xác nhận quyền quản trị…</p>
       </div>
       <div class="admin-hero-side">
         <div id="admin-hero-pills" class="admin-hero-pills"></div>
-        <button type="button" id="admin-refresh-btn" class="admin-refresh-btn">↻ Làm mới</button>
+        <button type="button" id="admin-refresh-btn" class="admin-refresh-btn" data-i18n="admin.refresh">↻ Làm mới</button>
       </div>
     </section>
 
@@ -44,17 +45,17 @@
 
     <nav class="admin-tabs" role="tablist" aria-label="Các mục quản trị">
       <button type="button" class="admin-tab" role="tab" data-tab="overview" aria-selected="true" aria-controls="admin-panel-overview">
-        <span>Tổng quan</span>
+        <span data-i18n="admin.tab.overview">Tổng quan</span>
       </button>
       <button type="button" class="admin-tab" role="tab" data-tab="users" aria-selected="false" aria-controls="admin-panel-users">
-        <span>Người dùng</span>
+        <span data-i18n="admin.tab.users">Người dùng</span>
         <span id="tab-count-users" class="admin-tab-count">0</span>
       </button>
       <button type="button" class="admin-tab" role="tab" data-tab="logs" aria-selected="false" aria-controls="admin-panel-logs">
-        <span>Nhật ký &amp; Kiểm toán</span>
+        <span data-i18n="admin.tab.logs">Nhật ký &amp; Kiểm toán</span>
       </button>
       <button type="button" class="admin-tab" role="tab" data-tab="settings" aria-selected="false" aria-controls="admin-panel-settings">
-        <span>Cài đặt hệ thống</span>
+        <span data-i18n="admin.tab.settings">Cài đặt hệ thống</span>
       </button>
     </nav>
 
@@ -66,8 +67,8 @@
     <dialog id="admin-user-dialog" class="auth-dialog"></dialog>
 
     <footer class="admin-footer">
-      <span>© 2026 nguyendaj36 · Khu vực quản trị được bảo vệ bằng Supabase RLS + Google Authenticator (AAL2)</span>
-      <a href="/cong-cu/">← Quay về trang Công cụ</a>
+      <span data-i18n="admin.footer_note">© 2026 nguyendaj36 · Khu vực quản trị được bảo vệ bằng Supabase RLS + Google Authenticator (AAL2)</span>
+      <a href="/cong-cu/" data-i18n="footer.back_tools">← Quay về trang Công cụ</a>
     </footer>
   </main>
 </body>
