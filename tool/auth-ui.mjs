@@ -216,8 +216,19 @@ export function createAuthUi() {
       );
 
       const body = el('div', { class: 'auth-body' });
+      const feedbackSlot = el('div', { class: 'auth-feedback-slot', hidden: !feedback.text });
+      if (feedback.text) feedbackSlot.append(createNotice(feedback.text, feedback.tone));
+      body.append(feedbackSlot);
 
-      if (feedback.text) body.append(createNotice(feedback.text, feedback.tone));
+      const showFeedback = (text, tone = '') => {
+        feedback = { text, tone };
+        feedbackSlot.replaceChildren();
+        feedbackSlot.hidden = !text;
+        if (text) {
+          feedbackSlot.append(createNotice(text, tone));
+          feedbackSlot.scrollIntoView?.({ block: 'nearest' });
+        }
+      };
 
       if (view === 'unconfigured') {
         body.append(
@@ -237,11 +248,11 @@ export function createAuthUi() {
                 btn.disabled = true;
                 try {
                   await auth.resendVerificationEmail(pendingVerifyEmail || currentState.user?.email);
-                  feedback = { text: 'Đã gửi lại email xác minh. Hãy kiểm tra cả hộp thư Spam.', tone: '' };
+                  showFeedback('Đã gửi lại email xác minh. Hãy kiểm tra cả hộp thư Spam.');
                 } catch (error) {
-                  feedback = { text: error.message, tone: 'error' };
+                  showFeedback(error.message, 'error');
                 } finally {
-                  render();
+                  btn.disabled = false;
                 }
               },
             }),
@@ -282,8 +293,10 @@ export function createAuthUi() {
               feedback = { text: '', tone: '' };
               await refreshAndRoute();
             } catch (error) {
-              feedback = { text: error.message, tone: 'error' };
-              render();
+              showFeedback(error.message, 'error');
+              submitBtn.disabled = false;
+              codeInput.focus();
+              codeInput.select();
             }
           },
         },
@@ -358,8 +371,10 @@ export function createAuthUi() {
                 feedback = { text: '', tone: '' };
                 await refreshAndRoute();
               } catch (error) {
-                feedback = { text: error.message, tone: 'error' };
-                render();
+                showFeedback(error.message, 'error');
+                submitBtn.disabled = false;
+                codeInput.focus();
+                codeInput.select();
               }
             },
           },
@@ -410,8 +425,8 @@ export function createAuthUi() {
             onsubmit: async (ev) => {
               ev.preventDefault();
               if (passInput.value !== confirmInput.value) {
-                feedback = { text: 'Mật khẩu nhập lại không khớp.', tone: 'error' };
-                render();
+                showFeedback('Mật khẩu nhập lại không khớp.', 'error');
+                confirmInput.focus();
                 return;
               }
               submitBtn.disabled = true;
@@ -421,8 +436,8 @@ export function createAuthUi() {
                 feedback = { text: 'Đã đặt lại mật khẩu thành công!', tone: '' };
                 await refreshAndRoute();
               } catch (error) {
-                feedback = { text: error.message, tone: 'error' };
-                render();
+                showFeedback(error.message, 'error');
+                submitBtn.disabled = false;
               }
             },
           },
@@ -443,11 +458,11 @@ export function createAuthUi() {
               submitBtn.disabled = true;
               try {
                 await auth.requestPasswordReset(emailInput.value);
-                feedback = { text: `Đã gửi liên kết khôi phục mật khẩu tới ${emailInput.value.trim()}. Hãy kiểm tra hộp thư (kể cả mục Spam).`, tone: '' };
+                showFeedback(`Đã gửi liên kết khôi phục mật khẩu tới ${emailInput.value.trim()}. Hãy kiểm tra hộp thư (kể cả mục Spam).`);
               } catch (error) {
-                feedback = { text: error.message, tone: 'error' };
+                showFeedback(error.message, 'error');
               } finally {
-                render();
+                submitBtn.disabled = false;
               }
             },
           },
@@ -490,10 +505,11 @@ export function createAuthUi() {
                   pendingVerifyEmail = emailInput.value.trim();
                   view = 'verify_email';
                   feedback = { text: '', tone: '' };
+                  render();
                 } else {
-                  feedback = { text: error.message, tone: 'error' };
+                  showFeedback(error.message, 'error');
+                  submitBtn.disabled = false;
                 }
-                render();
               }
             },
           },
@@ -521,8 +537,8 @@ export function createAuthUi() {
             onsubmit: async (ev) => {
               ev.preventDefault();
               if (passInput.value !== confirmInput.value) {
-                feedback = { text: 'Mật khẩu nhập lại không khớp.', tone: 'error' };
-                render();
+                showFeedback('Mật khẩu nhập lại không khớp.', 'error');
+                confirmInput.focus();
                 return;
               }
               submitBtn.disabled = true;
@@ -538,8 +554,8 @@ export function createAuthUi() {
                   await refreshAndRoute();
                 }
               } catch (error) {
-                feedback = { text: error.message, tone: 'error' };
-                render();
+                showFeedback(error.message, 'error');
+                submitBtn.disabled = false;
               }
             },
           },
@@ -646,7 +662,19 @@ export function createAuthUi() {
         showToolPrefs ? el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'prefs'), text: 'Tùy chọn khác', onclick: () => { activeTab = 'prefs'; notice = { text: '', tone: '' }; render(); } }) : null,
       );
       body.append(tabs);
-      if (notice.text) body.append(createNotice(notice.text, notice.tone));
+      const noticeSlot = el('div', { class: 'auth-feedback-slot', hidden: !notice.text });
+      if (notice.text) noticeSlot.append(createNotice(notice.text, notice.tone));
+      body.append(noticeSlot);
+
+      const showNotice = (text, tone = '') => {
+        notice = { text, tone };
+        noticeSlot.replaceChildren();
+        noticeSlot.hidden = !text;
+        if (text) {
+          noticeSlot.append(createNotice(text, tone));
+          noticeSlot.scrollIntoView?.({ block: 'nearest' });
+        }
+      };
 
       if (!state.configured && activeTab !== 'prefs') {
         body.append(createNotice('Chưa cấu hình Supabase trong public/auth-config.mjs (xem hướng dẫn supabase/SETUP.md).', 'warn'));
@@ -709,10 +737,10 @@ export function createAuthUi() {
                     state = await auth.updateProfile({ displayName: nameInput.value });
                     updateSettingsButtonIndicators(state);
                     notice = { text: 'Đã cập nhật tên hiển thị.', tone: '' };
-                  } catch (error) {
-                    notice = { text: error.message, tone: 'error' };
-                  } finally {
                     render();
+                  } catch (error) {
+                    showNotice(error.message, 'error');
+                    saveBtn.disabled = false;
                   }
                 },
               },
@@ -812,10 +840,10 @@ export function createAuthUi() {
                     rotateEnroll = null;
                     updateSettingsButtonIndicators(state);
                     notice = { text: 'Đã chuyển sang thiết bị Google Authenticator mới thành công.', tone: '' };
-                  } catch (error) {
-                    notice = { text: error.message, tone: 'error' };
-                  } finally {
                     render();
+                  } catch (error) {
+                    showNotice(error.message, 'error');
+                    confirmRotateBtn.disabled = false;
                   }
                 },
               },
@@ -848,11 +876,12 @@ export function createAuthUi() {
               try {
                 await auth.requestPasswordChangeEmailCode();
                 emailCodeSent = true;
-                notice = { text: `Đã gửi mã xác nhận đổi mật khẩu tới ${state.user.email}. Hãy mở hộp thư lấy mã để điền vào bước 2.`, tone: '' };
+                sendEmailBtn.textContent = 'Gửi lại mã xác nhận qua email';
+                showNotice(`Đã gửi mã xác nhận đổi mật khẩu tới ${state.user.email}. Hãy mở hộp thư lấy mã để điền vào bước 2.`);
               } catch (error) {
-                notice = { text: error.message, tone: 'error' };
+                showNotice(error.message, 'error');
               } finally {
-                render();
+                sendEmailBtn.disabled = false;
               }
             },
           });
@@ -868,13 +897,13 @@ export function createAuthUi() {
                 onsubmit: async (ev) => {
                   ev.preventDefault();
                   if (newPassInput.value !== confirmPassInput.value) {
-                    notice = { text: 'Mật khẩu mới nhập lại không khớp.', tone: 'error' };
-                    render();
+                    showNotice('Mật khẩu mới nhập lại không khớp.', 'error');
+                    confirmPassInput.focus();
                     return;
                   }
                   if (factor && !normalizeTotpCode(totpPassInput.value)) {
-                    notice = { text: 'Mã Google Authenticator phải gồm đúng 6 chữ số.', tone: 'error' };
-                    render();
+                    showNotice('Mã Google Authenticator phải gồm đúng 6 chữ số.', 'error');
+                    totpPassInput.focus();
                     return;
                   }
                   changePassBtn.disabled = true;
@@ -887,10 +916,10 @@ export function createAuthUi() {
                     emailCodeSent = false;
                     historyRows = null;
                     notice = { text: 'Đã đổi mật khẩu thành công (đã xác nhận email & 2FA)!', tone: '' };
-                  } catch (error) {
-                    notice = { text: error.message, tone: 'error' };
-                  } finally {
                     render();
+                  } catch (error) {
+                    showNotice(error.message, 'error');
+                    changePassBtn.disabled = false;
                   }
                 },
               },
@@ -934,11 +963,11 @@ export function createAuthUi() {
                       require2faEachTab: eachTabCheck.checked,
                     });
                     state = { ...state, prefs: updated };
-                    notice = { text: 'Đã lưu thiết lập khóa phiên 2FA.', tone: '' };
+                    showNotice('Đã lưu thiết lập khóa phiên 2FA.');
                   } catch (error) {
-                    notice = { text: error.message, tone: 'error' };
+                    showNotice(error.message, 'error');
                   } finally {
-                    render();
+                    saveLockBtn.disabled = false;
                   }
                 },
               },
@@ -1030,11 +1059,11 @@ export function createAuthUi() {
                     desktopNotifications: desktopCheck.checked,
                   });
                   state = { ...state, prefs: updated };
-                  notice = { text: state.user ? 'Đã lưu và đồng bộ tùy chọn công cụ TOEIC.' : 'Đã lưu tùy chọn trên trình duyệt này.', tone: '' };
+                  showNotice(state.user ? 'Đã lưu và đồng bộ tùy chọn công cụ TOEIC.' : 'Đã lưu tùy chọn trên trình duyệt này.');
                 } catch (error) {
-                  notice = { text: error.message, tone: 'error' };
+                  showNotice(error.message, 'error');
                 } finally {
-                  render();
+                  savePrefsBtn.disabled = false;
                 }
               },
             },
@@ -1054,8 +1083,7 @@ export function createAuthUi() {
                         localStorage.removeItem(key);
                       }
                     } catch {}
-                    notice = { text: 'Đã xóa bộ nhớ tạm cục bộ của công cụ TOEIC trên trình duyệt này.', tone: '' };
-                    render();
+                    showNotice('Đã xóa bộ nhớ tạm cục bộ của công cụ TOEIC trên trình duyệt này.');
                   },
                 }),
               ),
