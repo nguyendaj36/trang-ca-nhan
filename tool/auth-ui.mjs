@@ -118,16 +118,48 @@ export function createAuthUi() {
       render();
     }
 
+    function makePasswordInput(attrs = {}) {
+      const input = el('input', { type: 'password', ...attrs });
+      const toggle = el('button', {
+        type: 'button',
+        class: 'auth-eye-btn',
+        'aria-label': 'Hiện mật khẩu',
+        text: 'Hiện',
+        onclick: () => {
+          const showing = input.type === 'text';
+          input.type = showing ? 'password' : 'text';
+          toggle.textContent = showing ? 'Hiện' : 'Ẩn';
+          toggle.setAttribute('aria-label', showing ? 'Hiện mật khẩu' : 'Ẩn mật khẩu');
+        },
+      });
+      return { input, wrap: el('div', { class: 'auth-pass-wrap' }, input, toggle) };
+    }
+
     function render() {
       container.replaceChildren();
-      const headSubtitle = blocking
-        ? 'Phiên hiện tại chưa hoàn tất đăng nhập hoặc xác nhận mã Google Authenticator.'
-        : (introMessage || 'Vui lòng xác nhận danh tính trước khi truy cập Trình luyện đề TOEIC.');
+      let titleText = 'Yêu cầu đăng nhập để sử dụng tính năng này';
+      let subtitleText = '';
+      if (view === 'verify_2fa') {
+        titleText = 'Xác thực 2 lớp (Google Authenticator)';
+        subtitleText = 'Nhập mã 6 số từ ứng dụng Google Authenticator để hoàn tất đăng nhập.';
+      } else if (view === 'enroll_2fa') {
+        titleText = 'Thiết lập Google Authenticator (2FA)';
+        subtitleText = 'Liên kết ứng dụng Google Authenticator để bảo vệ tài khoản.';
+      } else if (view === 'forgot') {
+        titleText = 'Khôi phục mật khẩu';
+        subtitleText = 'Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu.';
+      } else if (view === 'recovery') {
+        titleText = 'Đặt lại mật khẩu mới';
+        subtitleText = 'Liên kết khôi phục đã được xác nhận.';
+      } else if (view === 'verify_email') {
+        titleText = 'Xác minh email';
+        subtitleText = 'Kiểm tra hộp thư của bạn để kích hoạt tài khoản.';
+      }
 
       const head = el('div', { class: 'auth-head' },
         el('div', {},
-          el('h2', { text: view === 'recovery' ? 'Khôi phục mật khẩu' : 'Xác nhận danh tính (2FA)' }),
-          el('p', { text: headSubtitle }),
+          el('h2', { text: titleText }),
+          subtitleText ? el('p', { text: subtitleText }) : null,
         ),
         !blocking && onClose ? el('button', { type: 'button', class: 'auth-close', 'aria-label': 'Đóng', text: '×', onclick: onClose }) : null,
       );
@@ -186,7 +218,7 @@ export function createAuthUi() {
           required: true,
           class: 'auth-otp-input',
         });
-        const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Xác nhận và vào công cụ' });
+        const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: 'Xác nhận' });
         const form = el('form', {
           class: 'auth-form',
           onsubmit: async (ev) => {
@@ -209,12 +241,12 @@ export function createAuthUi() {
             el('label', { text: 'Mã xác nhận Google Authenticator (6 chữ số)' }),
             codeInput,
           ),
-          el('div', { class: 'auth-actions' },
-            submitBtn,
+          submitBtn,
+          el('div', { class: 'auth-sub-row' },
             el('button', {
               type: 'button',
-              class: 'auth-btn',
-              text: 'Đổi tài khoản',
+              class: 'auth-subtle-link',
+              text: '← Đăng xuất / Đổi tài khoản',
               onclick: async () => {
                 await auth.signOut({ scope: 'local' }).catch(() => {});
                 feedback = { text: '', tone: '' };
@@ -349,19 +381,50 @@ export function createAuthUi() {
             el('div', { class: 'auth-actions' }, submitBtn),
           ),
         );
+      } else if (view === 'forgot') {
+        const emailInput = el('input', { type: 'email', autocomplete: 'email', required: true, placeholder: 'Nhập email đã đăng ký' });
+        const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: 'Gửi liên kết khôi phục qua email' });
+        body.append(
+          el('form', {
+            class: 'auth-form',
+            onsubmit: async (ev) => {
+              ev.preventDefault();
+              submitBtn.disabled = true;
+              try {
+                await auth.requestPasswordReset(emailInput.value);
+                feedback = { text: `Đã gửi liên kết khôi phục mật khẩu tới ${emailInput.value.trim()}. Hãy kiểm tra hộp thư (kể cả mục Spam).`, tone: '' };
+              } catch (error) {
+                feedback = { text: error.message, tone: 'error' };
+              } finally {
+                render();
+              }
+            },
+          },
+            el('div', { class: 'auth-field' }, el('label', { text: 'Email tài khoản' }), emailInput),
+            submitBtn,
+            el('div', { class: 'auth-sub-row' },
+              el('button', {
+                type: 'button',
+                class: 'auth-subtle-link',
+                text: '← Quay lại đăng nhập',
+                onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); },
+              }),
+            ),
+          ),
+        );
+        queueMicrotask(() => emailInput.focus());
       } else {
-        // Unauthenticated tabs: login | signup | forgot
-        const tabs = el('div', { class: 'auth-tabs', role: 'tablist' },
+        // Unauthenticated segmented tabs: Đăng nhập | Tạo tài khoản
+        const tabs = el('div', { class: 'auth-tabs auth-tabs-segmented', role: 'tablist' },
           el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'login'), text: 'Đăng nhập', onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); } }),
           el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'signup'), text: 'Tạo tài khoản', onclick: () => { feedback = { text: '', tone: '' }; view = 'signup'; render(); } }),
-          el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'forgot'), text: 'Quên mật khẩu', onclick: () => { feedback = { text: '', tone: '' }; view = 'forgot'; render(); } }),
         );
         body.append(tabs);
 
         if (view === 'login') {
-          const emailInput = el('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'ban@email.com' });
-          const passInput = el('input', { type: 'password', autocomplete: 'current-password', required: true });
-          const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Đăng nhập → Nhập mã 2FA' });
+          const emailInput = el('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'Nhập email của bạn' });
+          const { input: passInput, wrap: passWrap } = makePasswordInput({ autocomplete: 'current-password', required: true, placeholder: 'Nhập mật khẩu' });
+          const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: 'Đăng nhập' });
           body.append(el('form', {
             class: 'auth-form',
             onsubmit: async (ev) => {
@@ -383,22 +446,25 @@ export function createAuthUi() {
               }
             },
           },
-            el('div', { class: 'auth-field' }, el('label', { text: 'Email tài khoản' }), emailInput),
-            el('div', { class: 'auth-field' }, el('label', { text: 'Mật khẩu' }), passInput),
-            el('div', { class: 'auth-actions' },
-              submitBtn,
-              el('button', { type: 'button', class: 'auth-link-btn', text: 'Quên mật khẩu?', onclick: () => { feedback = { text: '', tone: '' }; view = 'forgot'; render(); } }),
+            el('div', { class: 'auth-field' }, el('label', { text: 'Email' }), emailInput),
+            el('div', { class: 'auth-field' },
+              el('label', { text: 'Mật khẩu' }),
+              passWrap,
+              el('div', { class: 'auth-forgot-row' },
+                el('button', { type: 'button', class: 'auth-subtle-link', text: 'Quên mật khẩu?', onclick: () => { feedback = { text: '', tone: '' }; view = 'forgot'; render(); } }),
+              ),
             ),
+            submitBtn,
           ));
           queueMicrotask(() => emailInput.focus());
         } else if (view === 'signup') {
           const nameInput = el('input', { type: 'text', autocomplete: 'name', required: true, maxlength: '80', placeholder: 'Tên hiển thị của bạn' });
-          const emailInput = el('input', { type: 'email', autocomplete: 'email', required: true, placeholder: 'ban@email.com' });
-          const passInput = el('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: '8' });
-          const confirmInput = el('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: '8' });
+          const emailInput = el('input', { type: 'email', autocomplete: 'email', required: true, placeholder: 'Nhập email của bạn' });
+          const { input: passInput, wrap: passWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Ít nhất 8 ký tự' });
+          const { input: confirmInput, wrap: confirmWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Nhập lại mật khẩu' });
           const meter = el('div', { class: 'auth-strength' });
           attachPasswordStrengthMeter(passInput, meter);
-          const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Tạo tài khoản & thiết lập 2FA' });
+          const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: 'Tạo tài khoản' });
           body.append(el('form', {
             class: 'auth-form',
             onsubmit: async (ev) => {
@@ -428,36 +494,11 @@ export function createAuthUi() {
           },
             el('div', { class: 'auth-field' }, el('label', { text: 'Tên hiển thị' }), nameInput),
             el('div', { class: 'auth-field' }, el('label', { text: 'Email' }), emailInput),
-            el('div', { class: 'auth-field' }, el('label', { text: 'Mật khẩu' }), passInput, meter),
-            el('div', { class: 'auth-field' }, el('label', { text: 'Nhập lại mật khẩu' }), confirmInput),
-            el('div', { class: 'auth-actions' }, submitBtn),
+            el('div', { class: 'auth-field' }, el('label', { text: 'Mật khẩu' }), passWrap, meter),
+            el('div', { class: 'auth-field' }, el('label', { text: 'Nhập lại mật khẩu' }), confirmWrap),
+            submitBtn,
           ));
           queueMicrotask(() => nameInput.focus());
-        } else if (view === 'forgot') {
-          const emailInput = el('input', { type: 'email', autocomplete: 'email', required: true, placeholder: 'ban@email.com' });
-          const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Gửi email khôi phục mật khẩu' });
-          body.append(
-            el('p', { text: 'Nhập email đã đăng ký. Hệ thống sẽ gửi liên kết đặt lại mật khẩu về hộp thư của bạn.' }),
-            el('form', {
-              class: 'auth-form',
-              onsubmit: async (ev) => {
-                ev.preventDefault();
-                submitBtn.disabled = true;
-                try {
-                  await auth.requestPasswordReset(emailInput.value);
-                  feedback = { text: `Đã gửi liên kết khôi phục mật khẩu tới ${emailInput.value.trim()}. Hãy kiểm tra hộp thư (kể cả mục Spam).`, tone: '' };
-                } catch (error) {
-                  feedback = { text: error.message, tone: 'error' };
-                } finally {
-                  render();
-                }
-              },
-            },
-              el('div', { class: 'auth-field' }, el('label', { text: 'Email đăng ký' }), emailInput),
-              el('div', { class: 'auth-actions' }, submitBtn),
-            ),
-          );
-          queueMicrotask(() => emailInput.focus());
         }
       }
 
@@ -997,7 +1038,6 @@ export function createAuthUi() {
         }
         await openAuthModal({
           initialTab: 'login',
-          introMessage: 'Vui lòng xác nhận danh tính và nhập mã Google Authenticator trước khi mở Trình luyện đề TOEIC.',
           onUnlocked: () => { location.href = targetUrl.href; },
         });
       });

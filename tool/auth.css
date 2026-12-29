@@ -153,6 +153,26 @@ dialog.auth-dialog::backdrop {
   border-bottom: 1px solid #e1e6e0;
   padding-bottom: 0.7rem;
 }
+.auth-tabs-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+  padding: 0.28rem;
+  border: 1px solid #dce2dc;
+  border-radius: 0.65rem;
+  background: #f1f4f0;
+}
+.auth-tabs-segmented .auth-tab {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.48rem;
+  text-align: center;
+}
+.auth-tabs-segmented .auth-tab[aria-selected='true'] {
+  background: #26372e;
+  color: #fffaf1;
+  box-shadow: 0 2px 6px rgba(24, 38, 30, 0.16);
+}
 .auth-tab {
   padding: 0.45rem 0.85rem;
   border-radius: 0.5rem;
@@ -216,6 +236,58 @@ dialog.auth-dialog::backdrop {
 .auth-field select:focus {
   outline: 3px solid #2584e7;
   outline-offset: 1px;
+}
+
+.auth-pass-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.auth-pass-wrap input {
+  padding-right: 3.6rem;
+}
+.auth-eye-btn {
+  position: absolute;
+  right: 0.45rem;
+  padding: 0.28rem 0.5rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: #536475;
+  font: 600 0.8rem/1.2 'Segoe UI', system-ui, sans-serif;
+  cursor: pointer;
+}
+.auth-eye-btn:hover {
+  background: #eef2f6;
+  color: #222923;
+}
+
+.auth-forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.1rem;
+}
+.auth-sub-row {
+  display: flex;
+  justify-content: center;
+}
+.auth-subtle-link {
+  padding: 0.15rem 0.1rem;
+  border: 0;
+  background: transparent;
+  color: #536475;
+  font: 500 0.83rem/1.2 'Segoe UI', system-ui, sans-serif;
+  cursor: pointer;
+}
+.auth-subtle-link:hover {
+  color: #a73520;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.auth-btn-full {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  font-size: 0.96rem;
 }
 
 .auth-otp-input {
