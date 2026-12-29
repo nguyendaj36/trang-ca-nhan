@@ -121,6 +121,7 @@ html[data-theme='dark'] .action:hover { background: var(--rust); color: #fff; }
 .project.is-tool-disabled { opacity: 0.72; }
 .project.is-tool-disabled .action { background: #777f77; cursor: not-allowed; }
 .project.is-tool-disabled .action:hover { background: #777f77; }
+.project.is-tool-suspended { opacity: 0.9; }
 .tool-status-tag {
   display: inline-flex;
   align-items: center;
@@ -133,6 +134,7 @@ html[data-theme='dark'] .action:hover { background: var(--rust); color: #fff; }
   background: #fde6e2;
   color: #92271b;
 }
+.tool-status-tag.suspended,
 .tool-status-tag.admin-preview {
   background: #fdf1da;
   color: #844e0c;
@@ -141,8 +143,10 @@ html[data-theme='dark'] .tool-status-tag {
   background: #421f1c;
   color: #ffb3ab;
 }
+html[data-theme='dark'] .tool-status-tag.suspended,
 html[data-theme='dark'] .tool-status-tag.admin-preview {
   background: #3c2e16;
   color: #f6cf83;
 }
 [data-tool-link].is-tool-disabled { opacity: 0.55; cursor: not-allowed; }
+[data-tool-link].is-tool-suspended { opacity: 0.78; }

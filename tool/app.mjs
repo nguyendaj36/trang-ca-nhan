@@ -1,12 +1,12 @@
-import { extractExercises, exercisesToCsv } from './extract.mjs?v=cbd37085dc';
-import { examToCsv, listeningAvailability, normalizeExam } from './exam.mjs?v=cbd37085dc';
-import { examFolderName, prepareExamFolder, saveExamFolder } from './exam-storage.mjs?v=cbd37085dc';
-import { createPractice } from './practice.mjs?v=cbd37085dc';
-import { createBatchToeic } from './batch-toeic.mjs?v=cbd37085dc';
-import { createAuthUi } from './auth-ui.mjs?v=cbd37085dc';
-import { showToast } from './toast.mjs?v=cbd37085dc';
-import { isToeicReview } from './source.mjs?v=cbd37085dc';
-import { readChromeReview } from './chrome-review.mjs?v=cbd37085dc';
+import { extractExercises, exercisesToCsv } from './extract.mjs?v=cde32072f6';
+import { examToCsv, listeningAvailability, normalizeExam } from './exam.mjs?v=cde32072f6';
+import { examFolderName, prepareExamFolder, saveExamFolder } from './exam-storage.mjs?v=cde32072f6';
+import { createPractice } from './practice.mjs?v=cde32072f6';
+import { createBatchToeic } from './batch-toeic.mjs?v=cde32072f6';
+import { createAuthUi } from './auth-ui.mjs?v=cde32072f6';
+import { showToast } from './toast.mjs?v=cde32072f6';
+import { isToeicReview } from './source.mjs?v=cde32072f6';
+import { readChromeReview } from './chrome-review.mjs?v=cde32072f6';
 
 createAuthUi().guardProtectedToolPage().catch((error) => console.error(error));
 
@@ -45,7 +45,7 @@ const practiceTab = document.querySelector('#practice-tab');
 const viewPaths = practiceTab.hash ? null : { collect: collectTab.pathname, practice: practiceTab.pathname };
 const practice = createPractice();
 async function downloadHostedExtension() {
-  const { hostedExtension } = await import('./hosted-extension.mjs?v=cbd37085dc');
+  const { hostedExtension } = await import('./hosted-extension.mjs?v=cde32072f6');
   downloadFile('tien-ich-toeic-online.zip', hostedExtension(new URL('./', import.meta.url), viewPaths), 'application/zip');
 }
 if (batchTab && batchView) {
@@ -311,7 +311,7 @@ function downloadFile(name, content, type) {
 }
 
 async function examZip(name, bundle) {
-  const { strToU8, zipSync } = await import('./vendor/fflate.mjs?v=cbd37085dc');
+  const { strToU8, zipSync } = await import('./vendor/fflate.mjs?v=cde32072f6');
   const { media, documents } = prepareExamFolder(name, bundle);
   const files = Object.fromEntries(documents.map(([path, data]) => [path, strToU8(data)]));
   for (const [path, blob] of media) files[path] = new Uint8Array(await blob.arrayBuffer());

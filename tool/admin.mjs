@@ -1,7 +1,7 @@
-import { EVENT_LABELS, getAuthService } from './auth-core.mjs?v=cbd37085dc';
-import { createAuthUi } from './auth-ui.mjs?v=cbd37085dc';
-import { onUiPreferencesChange, t } from './i18n.mjs?v=cbd37085dc';
-import { showToast } from './toast.mjs?v=cbd37085dc';
+import { EVENT_LABELS, getAuthService } from './auth-core.mjs?v=cde32072f6';
+import { createAuthUi } from './auth-ui.mjs?v=cde32072f6';
+import { onUiPreferencesChange, t } from './i18n.mjs?v=cde32072f6';
+import { showToast } from './toast.mjs?v=cde32072f6';
 
 const AUDIT_ACTION_LABELS = {
   update_user: 'Cập nhật tài khoản người dùng',
@@ -356,8 +356,8 @@ async function initAdminDashboard() {
           el('span', { text: 'Trạng thái các công cụ' }),
           el('div', { class: 'admin-row-actions' },
             el('span', {
-              class: `adm-badge ${(ov.toolsDisabled || 0) + (ov.toolsHidden || 0) > 0 ? 'warn' : 'ok'}`,
-              text: `${ov.toolsEnabled ?? state.tools.filter((x) => x.status === 'enabled').length} bật · ${ov.toolsDisabled ?? state.tools.filter((x) => x.status === 'disabled').length} tắt · ${ov.toolsHidden ?? state.tools.filter((x) => x.status === 'hidden').length} ẩn`,
+              class: `adm-badge ${(ov.toolsSuspended || 0) + (ov.toolsDisabled || 0) + (ov.toolsHidden || 0) > 0 ? 'warn' : 'ok'}`,
+              text: `${ov.toolsEnabled ?? state.tools.filter((x) => x.status === 'enabled').length} bật · ${ov.toolsSuspended ?? state.tools.filter((x) => x.status === 'suspended').length} tạm ngưng · ${ov.toolsHidden ?? state.tools.filter((x) => x.status === 'hidden').length} ẩn · ${ov.toolsDisabled ?? state.tools.filter((x) => x.status === 'disabled').length} tắt`,
             }),
             el('button', {
               type: 'button',
@@ -731,11 +731,19 @@ async function initAdminDashboard() {
 
     const badgeTextFor = (st) => st === 'enabled'
       ? t('admin.tools.badge_enabled')
-      : st === 'disabled'
-        ? t('admin.tools.badge_disabled')
-        : t('admin.tools.badge_hidden');
+      : st === 'suspended'
+        ? t('admin.tools.badge_suspended')
+        : st === 'disabled'
+          ? t('admin.tools.badge_disabled')
+          : t('admin.tools.badge_hidden');
 
-    const badgeToneFor = (st) => st === 'enabled' ? 'ok' : st === 'hidden' ? 'warn' : 'err';
+    const badgeToneFor = (st) => st === 'enabled'
+      ? 'ok'
+      : st === 'suspended'
+        ? 'warn'
+        : st === 'hidden'
+          ? 'info'
+          : 'err';
 
     for (const tool of state.tools) {
       const parent = tool.parent_id ? byId[tool.parent_id] : null;
@@ -770,7 +778,7 @@ async function initAdminDashboard() {
         },
       });
 
-      const stateBtns = ['enabled', 'hidden', 'disabled'].map((st) => el('button', {
+      const stateBtns = ['enabled', 'suspended', 'hidden', 'disabled'].map((st) => el('button', {
         type: 'button',
         class: `admin-state-btn st-${st}`,
         'aria-pressed': String(tool.status === st),
@@ -785,6 +793,7 @@ async function initAdminDashboard() {
             if (idx >= 0) state.tools[idx] = { ...state.tools[idx], ...updated };
             if (state.overview) {
               state.overview.toolsEnabled = state.tools.filter((x) => x.status === 'enabled').length;
+              state.overview.toolsSuspended = state.tools.filter((x) => x.status === 'suspended').length;
               state.overview.toolsDisabled = state.tools.filter((x) => x.status === 'disabled').length;
               state.overview.toolsHidden = state.tools.filter((x) => x.status === 'hidden').length;
             }

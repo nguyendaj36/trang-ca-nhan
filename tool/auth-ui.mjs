@@ -11,9 +11,9 @@ import {
   resolveToolAccess,
   shouldShowToolPreferencesTab,
   validatePasswordStrength,
-} from './auth-core.mjs?v=cbd37085dc';
-import { applyAppearanceAndLanguage, t } from './i18n.mjs?v=cbd37085dc';
-import { showToast } from './toast.mjs?v=cbd37085dc';
+} from './auth-core.mjs?v=cde32072f6';
+import { applyAppearanceAndLanguage, t } from './i18n.mjs?v=cde32072f6';
+import { showToast } from './toast.mjs?v=cde32072f6';
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -167,6 +167,7 @@ export function createAuthUi() {
     const syncViewFromStatus = (status) => {
       if (status === 'unconfigured') return 'unconfigured';
       if (status === 'tool_disabled') return 'tool_disabled';
+      if (status === 'tool_suspended') return 'tool_suspended';
       if (status === 'tool_hidden') return 'tool_hidden';
       if (status === 'banned') return 'banned';
       if (status === 'pending_approval') return 'pending_approval';
@@ -211,8 +212,10 @@ export function createAuthUi() {
       } else if (view === 'verify_email') {
         titleText = t('auth.title.verify_email');
         subtitleText = t('auth.subtitle.verify_email');
-      } else if (view === 'tool_disabled') {
+      } else if (view === 'tool_suspended') {
         titleText = 'Công cụ đang tạm ngưng';
+      } else if (view === 'tool_disabled') {
+        titleText = 'Công cụ đang tắt';
       } else if (view === 'tool_hidden') {
         titleText = 'Công cụ không khả dụng';
       } else if (view === 'banned') {
@@ -240,12 +243,14 @@ export function createAuthUi() {
           createNotice('Chưa cấu hình kết nối Supabase (Project URL & Anon Key) trong public/auth-config.mjs. Công cụ đang tạm khóa an toàn cho đến khi hoàn tất cấu hình.', 'warn'),
           el('p', { text: 'Xem hướng dẫn từng bước trong tệp supabase/SETUP.md để cấu hình Supabase và xác nhận mã qua email.' }),
         );
-      } else if (view === 'tool_disabled' || view === 'tool_hidden') {
+      } else if (view === 'tool_disabled' || view === 'tool_suspended' || view === 'tool_hidden') {
         const msg = currentState.access.reason || (view === 'tool_hidden'
           ? 'Công cụ này hiện không khả dụng.'
-          : 'Công cụ này hiện đang tạm ngưng hoạt động.');
+          : view === 'tool_suspended'
+            ? 'Công cụ này hiện đang tạm ngưng hoạt động.'
+            : 'Công cụ này hiện đang tắt.');
         body.append(
-          createNotice(msg, 'error'),
+          createNotice(msg, view === 'tool_suspended' ? 'warn' : 'error'),
           el('div', { class: 'auth-actions' },
             el('a', { href: '/cong-cu/', class: 'auth-btn primary', text: t('footer.back_tools') }),
           ),
@@ -258,11 +263,11 @@ export function createAuthUi() {
             : view === 'maintenance'
               ? (currentState.access.reason || 'Hệ thống đang bảo trì định kỳ. Vui lòng quay lại sau.')
               : `Tài khoản ${currentState.user?.email || ''} không có quyền quản trị (Admin) để truy cập trang này.`;
+        body.append(createNotice(msg, view === 'banned' || view === 'forbidden' ? 'error' : 'warn'));
+        if (view === 'forbidden') {
+          body.append(el('p', { class: 'auth-strength', text: 'Nếu bạn là chủ dự án vừa cài trang Quản trị, hãy chạy tệp supabase/admin-schema.sql trong Supabase SQL Editor để cấp quyền Admin rồi bấm "Kiểm tra lại".' }));
+        }
         body.append(
-          createNotice(msg, view === 'banned' || view === 'forbidden' ? 'error' : 'warn'),
-          view === 'forbidden'
-            ? el('p', { class: 'auth-strength', text: 'Nếu bạn là chủ dự án vừa cài trang Quản trị, hãy chạy tệp supabase/admin-schema.sql trong Supabase SQL Editor để cấp quyền Admin rồi bấm "Kiểm tra lại".' })
-            : null,
           el('div', { class: 'auth-actions' },
             el('button', {
               type: 'button',
@@ -1225,10 +1230,11 @@ export function createAuthUi() {
       const toolId = card.dataset.toolCard;
       const access = resolveToolAccess({ toolId, tools: state?.toolsById, isAdmin });
       card.querySelector('.tool-status-tag')?.remove();
-      card.classList.remove('is-tool-disabled');
+      card.classList.remove('is-tool-disabled', 'is-tool-suspended');
       card.hidden = false;
 
-      // Both 'hidden' (unlisted) and 'disabled' (fully off) hide the card from /cong-cu/ for regular users
+      // Both 'hidden' (unlisted) and 'disabled' (off) hide the card from /cong-cu/ for regular users.
+      // 'suspended' stays visible so users still see the tool and receive a notice when clicking it.
       if (!access.visibleInCatalog) {
         card.hidden = true;
         continue;
@@ -1238,17 +1244,25 @@ export function createAuthUi() {
       const copy = card.querySelector('.project-copy');
       if (isAdmin && access.status !== 'enabled') {
         const stateText = access.status === 'disabled'
-          ? 'Admin · Đang tắt hẳn (chặn link)'
-          : 'Admin · Đang ẩn khỏi trang Công cụ (vẫn mở được bằng link)';
+          ? 'Admin · Đang tắt (chặn link)'
+          : access.status === 'suspended'
+            ? 'Admin · Đang tạm ngưng (người dùng bấm vào sẽ hiện thông báo)'
+            : 'Admin · Đang ẩn khỏi trang Công cụ (vẫn mở được bằng link)';
         copy?.prepend(el('span', { class: 'tool-status-tag admin-preview', text: stateText }));
+      } else if (!isAdmin && access.status === 'suspended') {
+        card.classList.add('is-tool-suspended');
+        copy?.prepend(el('span', { class: 'tool-status-tag suspended', text: 'Đang tạm ngưng' }));
       }
     }
 
     document.querySelectorAll('[data-tool-link]').forEach((link) => {
       const subToolId = link.dataset.toolLink;
       const subAccess = resolveToolAccess({ toolId: subToolId, tools: state?.toolsById, isAdmin });
-      link.classList.remove('is-tool-disabled');
+      link.classList.remove('is-tool-disabled', 'is-tool-suspended');
       link.hidden = !subAccess.visibleInCatalog;
+      if (!isAdmin && subAccess.status === 'suspended') {
+        link.classList.add('is-tool-suspended');
+      }
     });
 
     const projectsWrap = document.querySelector('.projects');
@@ -1276,13 +1290,33 @@ export function createAuthUi() {
       const tab = document.querySelector(cfg.tabSelector);
       if (!tab) continue;
       const access = resolveToolAccess({ toolId: cfg.id, tools: state?.toolsById, isAdmin });
+      tab.classList.remove('is-tool-suspended');
       if (!access.visibleInCatalog) {
         tab.hidden = true;
+      } else if (!access.allowed && access.status === 'suspended') {
+        // Keep tab visible when suspended, intercept clicks and show notice toast
+        tab.hidden = false;
+        tab.classList.add('is-tool-suspended');
+        if (!tab.dataset.suspendedBound) {
+          tab.dataset.suspendedBound = '1';
+          tab.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            showToast(access.message || 'Tính năng này hiện đang tạm ngưng.', 'error');
+          }, true);
+        }
       }
-      // Only 'disabled' blocks direct hash/link access; 'hidden' still allows opening via direct URL!
-      if (!access.allowed && location.hash === cfg.hash) {
-        location.hash = '#lay-de';
-        showToast(access.message || 'Tính năng này hiện đang tắt.', 'error');
+      // Both 'disabled' and 'suspended' block direct hash access; 'hidden' still allows opening via direct URL!
+      const enforceBlockedHash = () => {
+        if (!access.allowed && location.hash === cfg.hash) {
+          location.hash = '#lay-de';
+          showToast(access.message || (access.status === 'suspended' ? 'Tính năng này hiện đang tạm ngưng.' : 'Tính năng này hiện đang tắt.'), 'error');
+        }
+      };
+      enforceBlockedHash();
+      if (!access.allowed && !tab.dataset.hashGuardBound) {
+        tab.dataset.hashGuardBound = '1';
+        window.addEventListener('hashchange', enforceBlockedHash);
       }
     }
   }
@@ -1301,11 +1335,13 @@ export function createAuthUi() {
           ? 'blockchain'
           : targetUrl.pathname.includes('PfiCdzKgbXp_')
             ? 'toeic_practice'
-            : 'toeic';
+            : targetUrl.hash === '#hang-loat'
+              ? 'toeic_batch'
+              : 'toeic';
         const state = await auth.getState({ toolId: targetToolId });
         updateSettingsButtonIndicators(state);
-        if (state.access.status === 'tool_disabled' || state.access.status === 'tool_hidden') {
-          showToast(state.access.reason || 'Công cụ này hiện không khả dụng.', 'error');
+        if (state.access.status === 'tool_disabled' || state.access.status === 'tool_suspended' || state.access.status === 'tool_hidden') {
+          showToast(state.access.reason || 'Công cụ này hiện đang tạm ngưng hoạt động.', 'error');
           return;
         }
         if (state.access.status === 'unlocked' || state.access.status === 'bypass') {
@@ -1413,7 +1449,8 @@ export function createAuthUi() {
     if (!requireAdmin && unlockedState) {
       if (activeToolId !== 'blockchain') applyToeicSubToolControls(unlockedState);
       if (unlockedState.toolAccess?.bypassedByAdmin) {
-        showToast('Chế độ Admin: Công cụ này hiện ở trạng thái "Đang tắt" đối với người dùng.', 'success');
+        const statusWord = unlockedState.toolAccess.status === 'suspended' ? 'Đang tạm ngưng' : 'Đang tắt';
+        showToast(`Chế độ Admin: Công cụ này hiện ở trạng thái "${statusWord}" đối với người dùng.`, 'success');
       }
       if (unlockedState.appSettings?.announcement) {
         showToast(`Thông báo: ${unlockedState.appSettings.announcement}`, 'success');

@@ -1,4 +1,4 @@
-import { authConfig } from './auth-config.mjs?v=cbd37085dc';
+import { authConfig } from './auth-config.mjs?v=cde32072f6';
 
 export const DEFAULT_PREFERENCES = {
   language: 'vi',
@@ -85,26 +85,40 @@ export function resolveToolAccess({ toolId, tools = DEFAULT_TOOLS, isAdmin = fal
     return { status: 'enabled', allowed: true, visibleInCatalog: true, bypassedByAdmin: false, message: '', tool: null };
   }
   const parent = tool.parent_id ? map[tool.parent_id] ?? null : null;
-  let status = 'enabled';
-  let message = tool.disabled_message || '';
+  const isDisabled = parent?.status === 'disabled' || tool.status === 'disabled';
+  const isSuspended = parent?.status === 'suspended' || tool.status === 'suspended';
+  const isHidden = parent?.status === 'hidden' || tool.status === 'hidden';
 
-  // Priority: disabled (fully off: hidden from catalog + direct link blocked) > hidden (unlisted: hidden from catalog, direct link still works) > enabled
-  if (parent?.status === 'disabled') {
+  let status = 'enabled';
+  let message = '';
+  let visibleInCatalog = true;
+  let allowed = true;
+
+  // Priority: disabled (hidden + blocked) > suspended (visible unless hidden + blocked with notice) > hidden (unlisted, direct link works) > enabled
+  if (isDisabled) {
     status = 'disabled';
-    message = parent.disabled_message || tool.disabled_message || 'Công cụ này hiện đang tắt.';
-  } else if (tool.status === 'disabled') {
-    status = 'disabled';
-    message = tool.disabled_message || 'Công cụ này hiện đang tắt.';
-  } else if (parent?.status === 'hidden' || tool.status === 'hidden') {
+    message = (parent?.status === 'disabled' ? parent.disabled_message : tool.disabled_message)
+      || 'Công cụ này hiện đang tắt.';
+    allowed = isAdmin;
+    visibleInCatalog = isAdmin;
+  } else if (isSuspended) {
+    status = 'suspended';
+    message = (parent?.status === 'suspended' ? parent.disabled_message : tool.disabled_message)
+      || 'Công cụ này hiện đang tạm ngưng hoạt động.';
+    allowed = isAdmin;
+    visibleInCatalog = isAdmin || !isHidden;
+  } else if (isHidden) {
     status = 'hidden';
     message = '';
+    allowed = true;
+    visibleInCatalog = isAdmin;
   }
 
   return {
     status,
-    allowed: isAdmin || status !== 'disabled',
-    visibleInCatalog: isAdmin || status === 'enabled',
-    bypassedByAdmin: Boolean(isAdmin && status === 'disabled'),
+    allowed,
+    visibleInCatalog,
+    bypassedByAdmin: Boolean(isAdmin && (status === 'disabled' || status === 'suspended')),
     message,
     tool,
   };
@@ -341,10 +355,11 @@ export function evaluateAccessState({
     return { status: 'unconfigured', reason: 'missing_supabase_config' };
   }
   const isAdmin = profile?.role === 'admin';
-  if (toolAccess && toolAccess.status === 'disabled' && !isAdmin) {
+  if (toolAccess && (toolAccess.status === 'disabled' || toolAccess.status === 'suspended') && !isAdmin) {
     return {
-      status: 'tool_disabled',
-      reason: toolAccess.message || 'Công cụ này hiện đang tắt.',
+      status: toolAccess.status === 'suspended' ? 'tool_suspended' : 'tool_disabled',
+      reason: toolAccess.message
+        || (toolAccess.status === 'suspended' ? 'Công cụ này hiện đang tạm ngưng hoạt động.' : 'Công cụ này hiện đang tắt.'),
     };
   }
   if (!session?.user) {
@@ -413,7 +428,7 @@ export function getAuthService(config = authConfig) {
   async function getClient() {
     if (!isAuthConfigured(config)) return null;
     if (!clientPromise) {
-      clientPromise = import('./vendor/supabase.mjs?v=cbd37085dc').then(({ createClient }) => {
+      clientPromise = import('./vendor/supabase.mjs?v=cde32072f6').then(({ createClient }) => {
         const client = createClient(config.supabaseUrl.trim(), config.supabaseAnonKey.trim(), {
           auth: {
             persistSession: true,

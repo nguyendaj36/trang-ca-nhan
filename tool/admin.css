@@ -493,6 +493,11 @@ button.admin-kpi:hover {
   color: var(--adm-err-ink);
 }
 
+.adm-badge.info {
+  background: #e6effa;
+  color: #1d4d85;
+}
+
 .adm-badge.admin {
   background: var(--adm-forest);
   color: var(--adm-gold);
@@ -941,6 +946,7 @@ html[data-theme='dark'] .admin-mini-btn.ok { background: #1d3c2b; border-color: 
 html[data-theme='dark'] .admin-mini-btn.danger { background: #421f1c; border-color: #70332d; color: #ffb3ab; }
 html[data-theme='dark'] .admin-mini-btn.danger:hover:not(:disabled) { background: #562925; }
 html[data-theme='dark'] .adm-badge.neutral { background: #25302a; color: #b7c4b8; }
+html[data-theme='dark'] .adm-badge.info { background: #1a2d42; color: #9ec8f8; }
 html[data-theme='dark'] .admin-filter-chip { background: #1b3125; border-color: #2f5b43; color: #b9ebd0; }
 html[data-theme='dark'] .admin-setting-box h3 { color: #e2eee4; }
 
@@ -964,8 +970,12 @@ html[data-theme='dark'] .admin-setting-box h3 { color: #e2eee4; }
   border-left: 3px solid var(--adm-border);
 }
 
-.admin-tool-item.state-hidden {
+.admin-tool-item.state-suspended {
   border-color: #dfbe84;
+}
+
+.admin-tool-item.state-hidden {
+  border-color: #9bb8dc;
 }
 
 .admin-tool-item.state-disabled {
@@ -1009,6 +1019,7 @@ html[data-theme='dark'] .admin-setting-box h3 { color: #e2eee4; }
 
 .admin-state-group {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   padding: 0.25rem;
   border-radius: 0.6rem;
@@ -1038,8 +1049,13 @@ html[data-theme='dark'] .admin-setting-box h3 { color: #e2eee4; }
   color: #fff;
 }
 
-.admin-state-btn[aria-pressed='true'].st-hidden {
+.admin-state-btn[aria-pressed='true'].st-suspended {
   background: #c57a16;
+  color: #fff;
+}
+
+.admin-state-btn[aria-pressed='true'].st-hidden {
+  background: #365c8d;
   color: #fff;
 }
 
@@ -1079,8 +1095,11 @@ html[data-theme='dark'] .admin-state-btn:hover:not(:disabled) {
 html[data-theme='dark'] .admin-tool-route {
   background: rgba(255, 255, 255, 0.08);
 }
-html[data-theme='dark'] .admin-tool-item.state-hidden {
+html[data-theme='dark'] .admin-tool-item.state-suspended {
   border-color: #705323;
+}
+html[data-theme='dark'] .admin-tool-item.state-hidden {
+  border-color: #365272;
 }
 html[data-theme='dark'] .admin-tool-item.state-disabled {
   border-color: #78352e;
