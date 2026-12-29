@@ -244,22 +244,26 @@ dialog.auth-dialog::backdrop {
   align-items: center;
 }
 .auth-pass-wrap input {
-  padding-right: 3.6rem;
+  padding-right: 2.75rem;
 }
 .auth-eye-btn {
   position: absolute;
-  right: 0.45rem;
-  padding: 0.28rem 0.5rem;
+  right: 0.4rem;
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 0;
-  border-radius: 0.4rem;
+  border-radius: 0.45rem;
   background: transparent;
-  color: #536475;
-  font: 600 0.8rem/1.2 'Segoe UI', system-ui, sans-serif;
+  color: #5b6a7a;
   cursor: pointer;
 }
-.auth-eye-btn:hover {
+.auth-eye-btn:hover,
+.auth-eye-btn[data-visible='true'] {
   background: #eef2f6;
-  color: #222923;
+  color: #26372e;
 }
 
 .auth-forgot-row {

@@ -1,9 +1,11 @@
 import {
   EVENT_LABELS,
+  detectActiveTool,
   getAuthService,
   getLocalPreferences,
   isProtectedPath,
   normalizeTotpCode,
+  shouldShowToolPreferencesTab,
   validatePasswordStrength,
 } from './auth-core.mjs';
 
@@ -55,6 +57,72 @@ function attachPasswordStrengthMeter(input, meter) {
   };
   input.addEventListener('input', update);
   update();
+}
+
+function createEyeSvg(open = false) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const path = (d) => {
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', d);
+    return p;
+  };
+  if (open) {
+    svg.append(path('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z'));
+    const circle = document.createElementNS(ns, 'circle');
+    circle.setAttribute('cx', '12');
+    circle.setAttribute('cy', '12');
+    circle.setAttribute('r', '3');
+    svg.append(circle);
+  } else {
+    svg.append(
+      path('M10.73 5.08A10.43 10.43 0 0 1 12 5c6.4 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68'),
+      path('M6.61 6.61A13.53 13.53 0 0 0 2 12s3.6 7 10 7a9.74 9.74 0 0 0 5.39-1.61'),
+      path('M14.12 14.12a3 3 0 1 1-4.24-4.24'),
+      path('M2 2l20 20'),
+    );
+  }
+  return svg;
+}
+
+function makePasswordInput(attrs = {}) {
+  const input = el('input', { type: 'password', ...attrs });
+  const eyeBtn = el('button', {
+    type: 'button',
+    class: 'auth-eye-btn',
+    'aria-label': 'Di chuột để xem mật khẩu',
+    title: 'Di chuột vào để xem mật khẩu',
+  }, createEyeSvg(false));
+
+  const setVisible = (visible) => {
+    input.type = visible ? 'text' : 'password';
+    eyeBtn.dataset.visible = visible ? 'true' : 'false';
+    eyeBtn.replaceChildren(createEyeSvg(visible));
+  };
+
+  eyeBtn.addEventListener('mouseenter', () => setVisible(true));
+  eyeBtn.addEventListener('mouseleave', () => setVisible(false));
+  eyeBtn.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+    if (ev.pointerType !== 'mouse') setVisible(true);
+  });
+  eyeBtn.addEventListener('pointerup', (ev) => {
+    if (ev.pointerType !== 'mouse') setVisible(false);
+  });
+  eyeBtn.addEventListener('pointercancel', () => setVisible(false));
+  eyeBtn.addEventListener('blur', () => setVisible(false));
+
+  return { input, wrap: el('div', { class: 'auth-pass-wrap' }, input, eyeBtn) };
 }
 
 export function createAuthUi() {
@@ -116,23 +184,6 @@ export function createAuthUi() {
         feedback = { text: error.message, tone: 'error' };
       }
       render();
-    }
-
-    function makePasswordInput(attrs = {}) {
-      const input = el('input', { type: 'password', ...attrs });
-      const toggle = el('button', {
-        type: 'button',
-        class: 'auth-eye-btn',
-        'aria-label': 'Hiện mật khẩu',
-        text: 'Hiện',
-        onclick: () => {
-          const showing = input.type === 'text';
-          input.type = showing ? 'password' : 'text';
-          toggle.textContent = showing ? 'Hiện' : 'Ẩn';
-          toggle.setAttribute('aria-label', showing ? 'Hiện mật khẩu' : 'Ẩn mật khẩu');
-        },
-      });
-      return { input, wrap: el('div', { class: 'auth-pass-wrap' }, input, toggle) };
     }
 
     function render() {
@@ -344,14 +395,14 @@ export function createAuthUi() {
         }
       } else if (view === 'recovery') {
         const has2fa = currentState.verifiedFactors.length > 0;
-        const passInput = el('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: '8' });
-        const confirmInput = el('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: '8' });
+        const { input: passInput, wrap: passWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Ít nhất 8 ký tự' });
+        const { input: confirmInput, wrap: confirmWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Nhập lại mật khẩu mới' });
         const meter = el('div', { class: 'auth-strength' });
         attachPasswordStrengthMeter(passInput, meter);
         const totpInput = has2fa ? el('input', {
           type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '000000', required: true, class: 'auth-otp-input',
         }) : null;
-        const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Lưu mật khẩu mới' });
+        const submitBtn = el('button', { type: 'submit', class: 'auth-btn primary auth-btn-full', text: 'Lưu mật khẩu mới' });
         body.append(
           createNotice('Liên kết khôi phục email đã được xác nhận. Hãy đặt mật khẩu mới cho tài khoản của bạn.'),
           el('form', {
@@ -375,10 +426,10 @@ export function createAuthUi() {
               }
             },
           },
-            el('div', { class: 'auth-field' }, el('label', { text: 'Mật khẩu mới' }), passInput, meter),
-            el('div', { class: 'auth-field' }, el('label', { text: 'Nhập lại mật khẩu mới' }), confirmInput),
+            el('div', { class: 'auth-field' }, el('label', { text: 'Mật khẩu mới' }), passWrap, meter),
+            el('div', { class: 'auth-field' }, el('label', { text: 'Nhập lại mật khẩu mới' }), confirmWrap),
             has2fa ? el('div', { class: 'auth-field' }, el('label', { text: 'Mã 6 số Google Authenticator (xác nhận 2FA)' }), totpInput) : null,
-            el('div', { class: 'auth-actions' }, submitBtn),
+            submitBtn,
           ),
         );
       } else if (view === 'forgot') {
@@ -571,10 +622,18 @@ export function createAuthUi() {
 
     function render() {
       settingsDialog.replaceChildren();
+      const activeTool = detectActiveTool(location.pathname);
+      const showToolPrefs = shouldShowToolPreferencesTab({
+        pathname: location.pathname,
+        user: state.user,
+        accessStatus: state.access?.status,
+      });
+      if (activeTab === 'prefs' && !showToolPrefs) activeTab = 'account';
+
       const head = el('div', { class: 'auth-head' },
         el('div', {},
           el('h2', { text: 'Cài đặt tài khoản & bảo mật' }),
-          el('p', { text: state.user ? `${state.profile?.display_name || state.user.email} · ${state.user.email}` : 'Quản lý tài khoản, xác thực 2FA Google Authenticator, lịch sử đăng nhập và tùy chọn công cụ.' }),
+          el('p', { text: state.user ? `${state.profile?.display_name || state.user.email} · ${state.user.email}` : 'Quản lý tài khoản, xác thực 2FA Google Authenticator và lịch sử đăng nhập.' }),
         ),
         el('button', { type: 'button', class: 'auth-close', 'aria-label': 'Đóng', text: '×', onclick: () => settingsDialog.close() }),
       );
@@ -584,7 +643,7 @@ export function createAuthUi() {
         el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'account'), text: 'Tài khoản', onclick: () => { activeTab = 'account'; notice = { text: '', tone: '' }; render(); } }),
         el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'security'), text: 'Bảo mật & 2FA', onclick: () => { activeTab = 'security'; notice = { text: '', tone: '' }; render(); } }),
         el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'history'), text: 'Lịch sử đăng nhập', onclick: () => { activeTab = 'history'; notice = { text: '', tone: '' }; if (historyRows === null && state.user) loadHistory(); else render(); } }),
-        el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'prefs'), text: 'Tùy chọn khác', onclick: () => { activeTab = 'prefs'; notice = { text: '', tone: '' }; render(); } }),
+        showToolPrefs ? el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(activeTab === 'prefs'), text: 'Tùy chọn khác', onclick: () => { activeTab = 'prefs'; notice = { text: '', tone: '' }; render(); } }) : null,
       );
       body.append(tabs);
       if (notice.text) body.append(createNotice(notice.text, notice.tone));
@@ -773,8 +832,8 @@ export function createAuthUi() {
 
           // 2. Change password with Email OTP + 2FA
           const emailOtpInput = el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: 'Nhập mã 6 số nhận trong email', required: true });
-          const newPassInput = el('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: '8' });
-          const confirmPassInput = el('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: '8' });
+          const { input: newPassInput, wrap: newPassWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Ít nhất 8 ký tự' });
+          const { input: confirmPassInput, wrap: confirmPassWrap } = makePasswordInput({ autocomplete: 'new-password', required: true, minlength: '8', placeholder: 'Nhập lại mật khẩu mới' });
           const meter = el('div', { class: 'auth-strength' });
           attachPasswordStrengthMeter(newPassInput, meter);
           const totpPassInput = factor ? el('input', {
@@ -836,19 +895,57 @@ export function createAuthUi() {
                 },
               },
                 el('div', { class: 'auth-field' }, el('label', { text: 'Mã xác nhận từ email' }), emailOtpInput),
-                el('div', { class: 'auth-field' }, el('label', { text: 'Mật khẩu mới' }), newPassInput, meter),
-                el('div', { class: 'auth-field' }, el('label', { text: 'Nhập lại mật khẩu mới' }), confirmPassInput),
+                el('div', { class: 'auth-field' }, el('label', { text: 'Mật khẩu mới' }), newPassWrap, meter),
+                el('div', { class: 'auth-field' }, el('label', { text: 'Nhập lại mật khẩu mới' }), confirmPassWrap),
                 factor ? el('div', { class: 'auth-field' }, el('label', { text: 'Mã 6 số Google Authenticator' }), totpPassInput) : null,
                 el('div', { class: 'auth-actions' }, changePassBtn),
               ),
             ),
           );
 
-          // 3. Session management
+          // 3. Session lock policy & active sessions
+          const prefs = state.prefs ?? getLocalPreferences();
+          const idleSelect = el('select', {},
+            ...[
+              [0, 'Không tự khóa trong phiên'],
+              [15, 'Tự khóa sau 15 phút'],
+              [30, 'Tự khóa sau 30 phút'],
+              [60, 'Tự khóa sau 60 phút'],
+            ].map(([val, label]) => {
+              const opt = el('option', { value: String(val), text: label });
+              if (Number(prefs.idleLockMinutes) === val) opt.selected = true;
+              return opt;
+            }),
+          );
+          const eachTabCheck = el('input', { type: 'checkbox', checked: Boolean(prefs.require2faEachTab) });
+          const saveLockBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Lưu thiết lập khóa phiên' });
+
           body.append(
             el('div', { class: 'auth-section' },
-              el('h3', { text: 'Quản lý phiên đăng nhập' }),
-              el('p', { text: 'Thu hồi phiên ở các trình duyệt/máy khác nếu bạn nghi ngờ có người truy cập trái phép.' }),
+              el('h3', { text: 'Khóa phiên 2FA & quản lý thiết bị' }),
+              el('form', {
+                class: 'auth-form',
+                onsubmit: async (ev) => {
+                  ev.preventDefault();
+                  saveLockBtn.disabled = true;
+                  try {
+                    const updated = await auth.updatePreferences({
+                      idleLockMinutes: Number(idleSelect.value),
+                      require2faEachTab: eachTabCheck.checked,
+                    });
+                    state = { ...state, prefs: updated };
+                    notice = { text: 'Đã lưu thiết lập khóa phiên 2FA.', tone: '' };
+                  } catch (error) {
+                    notice = { text: error.message, tone: 'error' };
+                  } finally {
+                    render();
+                  }
+                },
+              },
+                el('div', { class: 'auth-field' }, el('label', { text: 'Tự yêu cầu nhập lại mã 2FA sau khoảng thời gian' }), idleSelect),
+                el('label', { class: 'auth-check' }, eachTabCheck, el('span', { text: 'Yêu cầu xác nhận lại mã Google Authenticator mỗi khi mở tab mới' })),
+                el('div', { class: 'auth-actions' }, saveLockBtn),
+              ),
               el('div', { class: 'auth-actions' },
                 el('button', {
                   type: 'button',
@@ -909,30 +1006,17 @@ export function createAuthUi() {
             body.append(ul);
           }
         }
-      } else if (activeTab === 'prefs') {
+      } else if (activeTab === 'prefs' && showToolPrefs && activeTool === 'toeic') {
         const prefs = state.prefs ?? getLocalPreferences();
-        const idleSelect = el('select', {},
-          ...[
-            [0, 'Không tự khóa trong phiên'],
-            [15, 'Tự khóa sau 15 phút'],
-            [30, 'Tự khóa sau 30 phút'],
-            [60, 'Tự khóa sau 60 phút'],
-          ].map(([val, label]) => {
-            const opt = el('option', { value: String(val), text: label });
-            if (Number(prefs.idleLockMinutes) === val) opt.selected = true;
-            return opt;
-          }),
-        );
-        const eachTabCheck = el('input', { type: 'checkbox', checked: Boolean(prefs.require2faEachTab) });
         const waitInput = el('input', { type: 'number', min: '0', max: '60', step: '1', value: String(prefs.defaultWaitSeconds) });
         const reuseCheck = el('input', { type: 'checkbox', checked: prefs.reuseCompletedSessions !== false });
         const chimeCheck = el('input', { type: 'checkbox', checked: prefs.playCompletionChime !== false });
         const desktopCheck = el('input', { type: 'checkbox', checked: prefs.desktopNotifications !== false });
-        const savePrefsBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Lưu cài đặt' });
+        const savePrefsBtn = el('button', { type: 'submit', class: 'auth-btn primary', text: 'Lưu tùy chọn TOEIC' });
 
         body.append(
           el('div', { class: 'auth-section' },
-            el('h3', { text: 'Cài đặt bảo mật phiên & công cụ TOEIC' }),
+            el('h3', { text: 'Tùy chọn riêng cho Trình luyện đề TOEIC' }),
             el('form', {
               class: 'auth-form',
               onsubmit: async (ev) => {
@@ -940,15 +1024,13 @@ export function createAuthUi() {
                 savePrefsBtn.disabled = true;
                 try {
                   const updated = await auth.updatePreferences({
-                    idleLockMinutes: Number(idleSelect.value),
-                    require2faEachTab: eachTabCheck.checked,
                     defaultWaitSeconds: Number(waitInput.value),
                     reuseCompletedSessions: reuseCheck.checked,
                     playCompletionChime: chimeCheck.checked,
                     desktopNotifications: desktopCheck.checked,
                   });
                   state = { ...state, prefs: updated };
-                  notice = { text: state.user ? 'Đã lưu và đồng bộ cài đặt lên tài khoản.' : 'Đã lưu cài đặt trên trình duyệt này.', tone: '' };
+                  notice = { text: state.user ? 'Đã lưu và đồng bộ tùy chọn công cụ TOEIC.' : 'Đã lưu tùy chọn trên trình duyệt này.', tone: '' };
                 } catch (error) {
                   notice = { text: error.message, tone: 'error' };
                 } finally {
@@ -956,8 +1038,6 @@ export function createAuthUi() {
                 }
               },
             },
-              el('div', { class: 'auth-field' }, el('label', { text: 'Tự yêu cầu nhập lại mã 2FA sau khoảng thời gian' }), idleSelect),
-              el('label', { class: 'auth-check' }, eachTabCheck, el('span', { text: 'Yêu cầu xác nhận lại mã Google Authenticator mỗi khi mở tab mới' })),
               el('div', { class: 'auth-field' }, el('label', { text: 'Thời gian chờ nộp bài mặc định khi lấy hàng loạt (giây)' }), waitInput),
               el('label', { class: 'auth-check' }, reuseCheck, el('span', { text: 'Tự tận dụng lượt thi đã hoàn thành trước đó khi lấy hàng loạt' })),
               el('label', { class: 'auth-check' }, chimeCheck, el('span', { text: 'Phát âm báo chuông nhẹ khi tải xong đề hàng loạt' })),
@@ -967,14 +1047,14 @@ export function createAuthUi() {
                 el('button', {
                   type: 'button',
                   class: 'auth-btn',
-                  text: 'Xóa bộ nhớ tạm trình duyệt',
+                  text: 'Xóa bộ nhớ tạm công cụ TOEIC',
                   onclick: () => {
                     try {
                       for (const key of ['toeic-batch-last-issues', 'toeic-batch-student-code', 'toeic-batch-parent-path', 'toeic-batch-wait-seconds', 'toeic-batch-reuse-completed']) {
                         localStorage.removeItem(key);
                       }
                     } catch {}
-                    notice = { text: 'Đã xóa bộ nhớ tạm cục bộ (mã học viên tạm, đường dẫn, nhật ký lỗi cũ) trên trình duyệt này.', tone: '' };
+                    notice = { text: 'Đã xóa bộ nhớ tạm cục bộ của công cụ TOEIC trên trình duyệt này.', tone: '' };
                     render();
                   },
                 }),

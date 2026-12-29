@@ -44,6 +44,19 @@ export function isProtectedPath(pathname, config = authConfig) {
   return protectedList.includes(dir);
 }
 
+export function detectActiveTool(pathname, config = authConfig) {
+  const dir = normalizeDirectoryPath(pathname);
+  if (isProtectedPath(dir, config)) return 'toeic';
+  if (dir === '/blockchain/' || dir.startsWith('/blockchain/')) return 'blockchain';
+  return null;
+}
+
+export function shouldShowToolPreferencesTab({ pathname, user, accessStatus }, config = authConfig) {
+  const tool = detectActiveTool(pathname, config);
+  if (tool !== 'toeic') return false;
+  return Boolean(user) || accessStatus === 'bypass';
+}
+
 export function normalizeTotpCode(raw) {
   const digits = typeof raw === 'string' ? raw.replace(/[\s-]+/g, '').trim() : '';
   return /^\d{6}$/.test(digits) ? digits : null;
