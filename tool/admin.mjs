@@ -144,6 +144,34 @@ async function initAdminDashboard() {
     if (text) globalAlertEl.append(createNotice(text, tone));
   }
 
+  async function toggleSignupLock(btn) {
+    const s = state.overview?.settings;
+    if (!s) return;
+    const nextAllowSignup = !(s.allow_signup !== false);
+    if (btn) btn.disabled = true;
+    try {
+      const updated = await auth.adminUpdateAppSettings({
+        allowSignup: nextAllowSignup,
+        requireApproval: Boolean(s.require_approval),
+        maintenanceMode: Boolean(s.maintenance_mode),
+        maintenanceMessage: s.maintenance_message || '',
+        defaultRequire2faEachTab: Boolean(s.default_require_2fa_each_tab),
+        announcement: s.announcement || '',
+      });
+      state.overview.settings = updated;
+      state.auditLogs = await auth.adminListAuditLogs(100).catch(() => state.auditLogs);
+      renderHeroPills();
+      showGlobalAlert(
+        nextAllowSignup ? t('admin.signup.unlocked_banner') : t('admin.signup.locked_banner'),
+        nextAllowSignup ? '' : 'warn',
+      );
+      renderActivePanel();
+    } catch (error) {
+      showGlobalAlert(error.message, 'error');
+      if (btn) btn.disabled = false;
+    }
+  }
+
   function renderHeroPills() {
     if (!heroPillsEl) return;
     heroPillsEl.replaceChildren();
@@ -155,8 +183,8 @@ async function initAdminDashboard() {
         text: s.maintenance_mode ? t('admin.pill.maintenance_on') : t('admin.pill.system_ok'),
       }),
       el('span', {
-        class: `admin-hero-pill ${s.allow_signup ? '' : 'warn'}`.trim(),
-        text: s.allow_signup ? t('admin.pill.signup_on') : t('admin.pill.signup_off'),
+        class: `admin-hero-pill ${s.allow_signup !== false ? '' : 'err'}`.trim(),
+        text: s.allow_signup !== false ? t('admin.pill.signup_on') : t('admin.pill.signup_off'),
       }),
     );
     if (s.require_approval) {
@@ -283,8 +311,19 @@ async function initAdminDashboard() {
       ),
       el('ul', { class: 'admin-status-list' },
         el('li', { class: 'admin-status-item' },
-          el('span', { text: 'Cho phép đăng ký tài khoản mới' }),
-          el('span', { class: `adm-badge ${s.allow_signup !== false ? 'ok' : 'warn'}`, text: s.allow_signup !== false ? 'Đang mở' : 'Đã tắt' }),
+          el('span', { text: 'Ngăn tạo tài khoản mới' }),
+          el('div', { class: 'admin-row-actions' },
+            el('span', {
+              class: `adm-badge ${s.allow_signup !== false ? 'ok' : 'err'}`,
+              text: s.allow_signup !== false ? t('admin.signup.status_open') : t('admin.signup.status_locked'),
+            }),
+            el('button', {
+              type: 'button',
+              class: `admin-mini-btn ${s.allow_signup !== false ? 'danger' : 'ok'}`,
+              text: s.allow_signup !== false ? t('admin.signup.lock_btn') : t('admin.signup.unlock_btn'),
+              onclick: (ev) => toggleSignupLock(ev.currentTarget),
+            }),
+          ),
         ),
         el('li', { class: 'admin-status-item' },
           el('span', { text: 'Phê duyệt thủ công tài khoản mới' }),
@@ -486,11 +525,18 @@ async function initAdminDashboard() {
     const filtered = filterAdminUsers(state.users, { query: state.userQuery, filter: state.userFilter });
 
     const card = el('section', { class: 'admin-card' });
+    const signupAllowed = state.overview?.settings?.allow_signup !== false;
     const head = el('div', { class: 'admin-card-head' },
       el('div', {},
         el('h2', { text: t('admin.users.title') }),
         el('p', { class: 'admin-muted', text: t('admin.users.subtitle', { shown: filtered.length, total: counts.all }) }),
       ),
+      state.overview?.settings ? el('button', {
+        type: 'button',
+        class: `admin-mini-btn ${signupAllowed ? 'danger' : 'ok'}`,
+        text: signupAllowed ? t('admin.signup.lock_btn') : t('admin.signup.unlock_btn'),
+        onclick: (ev) => toggleSignupLock(ev.currentTarget),
+      }) : null,
     );
 
     const searchInput = el('input', {
@@ -847,7 +893,7 @@ async function initAdminDashboard() {
       }
     };
 
-    const allowSignupCheck = el('input', { type: 'checkbox', checked: s.allow_signup !== false });
+    const blockSignupCheck = el('input', { type: 'checkbox', checked: s.allow_signup === false });
     const requireApprovalCheck = el('input', { type: 'checkbox', checked: Boolean(s.require_approval) });
     const default2faTabCheck = el('input', { type: 'checkbox', checked: Boolean(s.default_require_2fa_each_tab) });
     const maintenanceCheck = el('input', { type: 'checkbox', checked: Boolean(s.maintenance_mode) });
@@ -884,7 +930,7 @@ async function initAdminDashboard() {
         saveBtn.textContent = t('admin.settings.saving');
         try {
           const updated = await auth.adminUpdateAppSettings({
-            allowSignup: allowSignupCheck.checked,
+            allowSignup: !blockSignupCheck.checked,
             requireApproval: requireApprovalCheck.checked,
             maintenanceMode: maintenanceCheck.checked,
             maintenanceMessage: maintenanceMsgInput.value.trim(),
@@ -907,12 +953,12 @@ async function initAdminDashboard() {
     },
       el('div', { class: 'admin-settings-grid' },
         el('div', { class: 'admin-setting-box' },
-          el('h3', { text: 'Đăng ký & Phê duyệt thành viên' }),
+          el('h3', { text: 'Ngăn tạo tài khoản mới & Phê duyệt' }),
           el('label', { class: 'auth-check' },
-            allowSignupCheck,
-            el('span', { text: 'Cho phép người dùng mới tự tạo tài khoản' }),
+            blockSignupCheck,
+            el('span', { text: 'Ngăn tạo tài khoản mới (khóa toàn bộ chức năng đăng ký)' }),
           ),
-          el('p', { class: 'admin-setting-hint', text: 'Nếu tắt, trang web sẽ chặn tạo tài khoản mới và hiển thị thông báo của quản trị viên.' }),
+          el('p', { class: 'admin-setting-hint', text: 'Khi bật, người dùng đã có tài khoản vẫn đăng nhập và Quên mật khẩu bình thường; khi bấm Tạo tài khoản sẽ hiển thị thông báo "Chức năng này đang được bảo trì!!!" và máy chủ Supabase sẽ chặn tạo tài khoản mới.' }),
           el('label', { class: 'auth-check' },
             requireApprovalCheck,
             el('span', { text: 'Bắt buộc Admin duyệt tài khoản mới trước khi vào công cụ' }),

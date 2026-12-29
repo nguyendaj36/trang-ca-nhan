@@ -71,9 +71,12 @@ export function shouldShowToolPreferencesTab({ pathname, user, accessStatus }, c
   return Boolean(user) || accessStatus === 'bypass';
 }
 
-export function canShowSignupOption({ requireAdmin = false, appSettings = DEFAULT_APP_SETTINGS } = {}) {
-  if (requireAdmin) return false;
-  return appSettings?.allow_signup !== false;
+export function canShowSignupOption({ requireAdmin = false } = {}) {
+  return !requireAdmin;
+}
+
+export function isSignupBlocked({ appSettings = DEFAULT_APP_SETTINGS } = {}) {
+  return appSettings?.allow_signup === false;
 }
 
 export function normalizeTotpCode(raw) {
@@ -136,6 +139,9 @@ export function mapAuthError(error) {
   }
   if (lower.includes('invalid email') || lower.includes('unable to validate email')) {
     return 'Địa chỉ email không hợp lệ.';
+  }
+  if (lower.includes('database error saving new user') || lower.includes('khóa chức năng tạo tài khoản') || lower.includes('chức năng này đang được bảo trì')) {
+    return 'Chức năng này đang được bảo trì!!!';
   }
   if (lower.includes('failed to fetch') || lower.includes('networkerror')) {
     return 'Không kết nối được tới máy chủ xác thực Supabase. Hãy kiểm tra mạng và cấu hình dự án.';
@@ -479,7 +485,7 @@ export function getAuthService(config = authConfig) {
       const client = await requireClient();
       const settings = await fetchAppSettings(client);
       if (settings.allow_signup === false) {
-        throw new Error('Quản trị viên hiện đang tắt chức năng đăng ký tài khoản mới.');
+        throw new Error('Chức năng này đang được bảo trì!!!');
       }
       const cleanEmail = String(email || '').trim().toLowerCase();
       const cleanName = String(displayName || '').trim().slice(0, 80);

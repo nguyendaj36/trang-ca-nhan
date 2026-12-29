@@ -5,6 +5,7 @@ import {
   getAuthService,
   getLocalPreferences,
   isProtectedPath,
+  isSignupBlocked,
   mirrorPreferencesToLocal,
   normalizeTotpCode,
   shouldShowToolPreferencesTab,
@@ -198,8 +199,9 @@ export function createAuthUi() {
 
     function render() {
       container.replaceChildren();
-      const allowSignup = canShowSignupOption({ requireAdmin, appSettings: currentState.appSettings });
-      if (!allowSignup && view === 'signup') view = 'login';
+      const showSignupTab = canShowSignupOption({ requireAdmin });
+      const signupBlocked = isSignupBlocked({ appSettings: currentState.appSettings });
+      if (!showSignupTab && view === 'signup') view = 'login';
 
       let titleText = requireAdmin ? t('auth.title.admin_login') : t('auth.title.login');
       let subtitleText = requireAdmin ? t('auth.subtitle.admin_login') : '';
@@ -533,8 +535,8 @@ export function createAuthUi() {
         );
         queueMicrotask(() => emailInput.focus());
       } else {
-        // Only show Đăng nhập | Tạo tài khoản tabs when signup is allowed (never on /admin/)
-        if (allowSignup) {
+        // Show Đăng nhập | Tạo tài khoản tabs on normal pages (never on /admin/)
+        if (showSignupTab) {
           const tabs = el('div', { class: 'auth-tabs auth-tabs-segmented', role: 'tablist' },
             el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'login'), text: t('auth.tab.login'), onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); } }),
             el('button', { type: 'button', class: 'auth-tab', role: 'tab', 'aria-selected': String(view === 'signup'), text: t('auth.tab.signup'), onclick: () => { feedback = { text: '', tone: '' }; view = 'signup'; render(); } }),
@@ -579,6 +581,18 @@ export function createAuthUi() {
             submitBtn,
           ));
           queueMicrotask(() => emailInput.focus());
+        } else if (view === 'signup' && signupBlocked) {
+          body.append(
+            createNotice(t('auth.signup_locked_note'), 'warn'),
+            el('div', { class: 'auth-sub-row' },
+              el('button', {
+                type: 'button',
+                class: 'auth-subtle-link',
+                text: t('auth.back_login'),
+                onclick: () => { feedback = { text: '', tone: '' }; view = 'login'; render(); },
+              }),
+            ),
+          );
         } else if (view === 'signup') {
           const nameInput = el('input', { type: 'text', autocomplete: 'name', required: true, maxlength: '80', placeholder: t('auth.placeholder.name') });
           const emailInput = el('input', { type: 'email', autocomplete: 'email', required: true, placeholder: t('auth.placeholder.email') });
@@ -740,7 +754,7 @@ export function createAuthUi() {
       if (activeTab === 'account') {
         if (!state.user) {
           const isAdminPage = activeTool === 'admin';
-          const allowSignupHere = canShowSignupOption({ requireAdmin: isAdminPage, appSettings: state.appSettings });
+          const showSignupHere = canShowSignupOption({ requireAdmin: isAdminPage });
           body.append(
             el('div', { class: 'auth-section' },
               el('h3', { text: t('settings.not_logged_in') }),
@@ -749,7 +763,7 @@ export function createAuthUi() {
                 el('button', {
                   type: 'button',
                   class: 'auth-btn primary',
-                  text: allowSignupHere ? t('settings.login_or_signup') : t('auth.btn.login'),
+                  text: showSignupHere ? t('settings.login_or_signup') : t('auth.btn.login'),
                   onclick: () => {
                     settingsDialog.close();
                     openAuthModal({

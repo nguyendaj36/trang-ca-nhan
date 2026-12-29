@@ -658,6 +658,16 @@ button.admin-kpi:hover {
   background: #cdecd9;
 }
 
+.admin-mini-btn.danger {
+  background: var(--adm-err-bg);
+  border-color: #e4b0a8;
+  color: var(--adm-err-ink);
+}
+
+.admin-mini-btn.danger:hover:not(:disabled) {
+  background: #fbd6cf;
+}
+
 .admin-mini-btn:disabled {
   opacity: 0.55;
   cursor: default;
@@ -928,6 +938,8 @@ html[data-theme='dark'] .admin-mini-btn {
 html[data-theme='dark'] .admin-mini-btn:hover:not(:disabled) { background: #2d3b33; }
 html[data-theme='dark'] .admin-mini-btn.primary { background: #2d493b; border-color: #426955; color: #fffaf1; }
 html[data-theme='dark'] .admin-mini-btn.ok { background: #1d3c2b; border-color: #2f6849; color: #9de5bc; }
+html[data-theme='dark'] .admin-mini-btn.danger { background: #421f1c; border-color: #70332d; color: #ffb3ab; }
+html[data-theme='dark'] .admin-mini-btn.danger:hover:not(:disabled) { background: #562925; }
 html[data-theme='dark'] .adm-badge.neutral { background: #25302a; color: #b7c4b8; }
 html[data-theme='dark'] .admin-filter-chip { background: #1b3125; border-color: #2f5b43; color: #b9ebd0; }
 html[data-theme='dark'] .admin-setting-box h3 { color: #e2eee4; }
