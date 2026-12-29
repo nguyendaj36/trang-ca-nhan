@@ -9,24 +9,21 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Trang Quản trị · nguyendaj36</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../tool/auth.css">
-  <link rel="stylesheet" href="../tool/admin.css">
-  <script type="module" src="../tool/admin.mjs"></script>
+  <link rel="stylesheet" href="../tool/auth.css?v=standalone-1">
+  <link rel="stylesheet" href="../tool/admin.css?v=standalone-1">
+  <script type="module" src="../tool/admin.mjs?v=standalone-1"></script>
 </head>
 <body data-auth-state="checking">
   <main class="admin-shell">
     <header class="admin-nav">
-      <a class="admin-brand" href="/">
+      <div class="admin-brand">
         <img src="../favicon.svg" width="28" height="28" alt="">
         <span>nguyendaj36</span>
-      </a>
-      <nav class="admin-nav-links" aria-label="Điều hướng quản trị">
-        <a href="/" data-i18n="nav.about">Giới thiệu</a>
-        <a href="/cong-cu/" data-i18n="nav.tools">Công cụ</a>
-        <a href="/c/tDPZmkPxYt3y/" data-i18n="nav.toeic">Trình luyện đề TOEIC</a>
-        <a href="/admin/" aria-current="page" data-i18n="nav.admin">Quản trị</a>
+        <span class="admin-brand-pill" data-i18n="nav.admin">Quản trị</span>
+      </div>
+      <div class="admin-nav-links">
         <button type="button" id="site-settings-btn" class="nav-settings-btn" aria-haspopup="dialog" data-i18n="nav.settings">⚙ Cài đặt</button>
-      </nav>
+      </div>
     </header>
 
     <section class="admin-hero" aria-labelledby="admin-title">
@@ -68,7 +65,6 @@
 
     <footer class="admin-footer">
       <span data-i18n="admin.footer_note">© 2026 nguyendaj36 · Khu vực quản trị được bảo vệ bằng Supabase RLS + Google Authenticator (AAL2)</span>
-      <a href="/cong-cu/" data-i18n="footer.back_tools">← Quay về trang Công cụ</a>
     </footer>
   </main>
 </body>

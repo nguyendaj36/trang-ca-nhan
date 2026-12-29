@@ -626,7 +626,7 @@ export function createAuthUi() {
 
       if (blocking) {
         body.append(el('div', { class: 'auth-wall-footer' },
-          el('a', { href: '/cong-cu/', text: t('footer.back_tools') }),
+          !requireAdmin ? el('a', { href: '/cong-cu/', text: t('footer.back_tools') }) : null,
           el('span', { text: t('auth.wall_footer_note') }),
         ));
       }
@@ -809,8 +809,10 @@ export function createAuthUi() {
                 el('div', { class: 'auth-field' }, el('label', { text: t('settings.profile.email') }), el('input', { type: 'email', value: state.user.email, disabled: true })),
                 el('div', { class: 'auth-actions' },
                   saveBtn,
-                  state.profile?.role === 'admin' ? el('a', {
+                  state.profile?.role === 'admin' && activeTool !== 'admin' ? el('a', {
                     href: '/admin/',
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
                     class: 'auth-btn',
                     text: t('settings.profile.open_admin'),
                   }) : null,
@@ -1388,7 +1390,7 @@ export function createAuthUi() {
             createNotice(error?.message || 'Không kết nối được tới máy chủ xác thực. Hãy kiểm tra kết nối mạng.', 'error'),
             el('div', { class: 'auth-actions' },
               el('button', { type: 'button', class: 'auth-btn primary', text: 'Thử lại', onclick: () => location.reload() }),
-              el('a', { href: '/cong-cu/', text: '← Quay về trang Công cụ' }),
+              !requireAdmin ? el('a', { href: '/cong-cu/', text: t('footer.back_tools') }) : null,
             ),
           ),
         ),

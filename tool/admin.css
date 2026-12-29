@@ -67,6 +67,18 @@ a {
   font-size: 1.12rem;
   letter-spacing: -0.03em;
   text-decoration: none;
+  user-select: none;
+}
+
+.admin-brand-pill {
+  padding: 0.16rem 0.56rem;
+  border-radius: 999px;
+  background: var(--adm-forest);
+  color: var(--adm-gold);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .admin-nav-links {
@@ -74,25 +86,6 @@ a {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1.1rem;
-}
-
-.admin-nav-links a {
-  padding: 0.4rem 0.15rem;
-  font-weight: 600;
-  font-size: 0.9rem;
-  text-decoration: none;
-  color: var(--adm-ink);
-}
-
-.admin-nav-links a:hover,
-.admin-brand:hover {
-  color: var(--adm-rust);
-}
-
-.admin-nav-links a[aria-current='page'] {
-  text-decoration: underline;
-  text-underline-offset: 0.38em;
-  text-decoration-color: var(--adm-rust);
 }
 
 /* Hero header */
@@ -297,10 +290,10 @@ a {
   color: var(--adm-muted);
 }
 
-/* KPI grid */
+/* KPI grid: balanced 3x2 layout on desktop */
 .admin-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13.2rem, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.9rem;
 }
 
@@ -832,6 +825,9 @@ button.admin-kpi:hover {
 }
 
 @media (max-width: 56rem) {
+  .admin-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .admin-overview-grid,
   .admin-settings-grid {
     grid-template-columns: 1fr;
@@ -839,6 +835,9 @@ button.admin-kpi:hover {
 }
 
 @media (max-width: 38rem) {
+  .admin-kpi-grid {
+    grid-template-columns: 1fr;
+  }
   .admin-hero {
     padding: 1.15rem 1.1rem;
   }

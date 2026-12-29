@@ -598,7 +598,10 @@ export function getAuthService(config = authConfig) {
       if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         throw new Error('Hãy nhập địa chỉ email hợp lệ.');
       }
-      const redirectTo = `${location.origin}/cong-cu/?auth=recovery`;
+      const redirectPath = typeof location !== 'undefined' && detectActiveTool(location.pathname, config) === 'admin'
+        ? '/admin/?auth=recovery'
+        : '/cong-cu/?auth=recovery';
+      const redirectTo = `${location.origin}${redirectPath}`;
       const { error } = await client.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
       if (error) throw new Error(mapAuthError(error));
     },
