@@ -1,7 +1,7 @@
-import { EVENT_LABELS, getAuthService } from './auth-core.mjs?v=3a5ab28039';
-import { createAuthUi } from './auth-ui.mjs?v=3a5ab28039';
-import { onUiPreferencesChange, t } from './i18n.mjs?v=3a5ab28039';
-import { showToast } from './toast.mjs?v=3a5ab28039';
+import { EVENT_LABELS, getAuthService } from './auth-core.mjs?v=6fed8a8401';
+import { createAuthUi } from './auth-ui.mjs?v=6fed8a8401';
+import { onUiPreferencesChange, t } from './i18n.mjs?v=6fed8a8401';
+import { showToast } from './toast.mjs?v=6fed8a8401';
 
 const AUDIT_ACTION_LABELS = {
   update_user: 'Cập nhật tài khoản người dùng',

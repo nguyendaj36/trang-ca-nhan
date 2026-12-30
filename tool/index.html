@@ -6,19 +6,20 @@
   <meta name="theme-color" content="#f8f5ec">
   <link rel="icon" type="image/svg+xml" href="/tool/favicon.svg">
   <title>Lấy và lưu đề</title>
-  <link rel="stylesheet" href="/tool/styles.css?v=3a5ab28039">
-  <link rel="stylesheet" href="/tool/auth.css?v=3a5ab28039">
-  <script type="module" src="/tool/app.mjs?v=3a5ab28039"></script>
+  <link rel="stylesheet" href="/tool/styles.css?v=6fed8a8401">
+  <link rel="stylesheet" href="/tool/auth.css?v=6fed8a8401">
+  <script type="module" src="/tool/app.mjs?v=6fed8a8401"></script>
 </head>
 <body data-auth-state="checking">
   <main>
     <nav class="app-nav" aria-label="Công cụ">
       <a id="catalog-link" href="/cong-cu/" data-i18n="nav.back_tools">← Công cụ</a>
       <a href="/c/tDPZmkPxYt3y/" id="collect-tab" aria-current="page" data-i18n="toeic.tab.collect">Lấy và lưu đề</a>
-      <a href="/c/tDPZmkPxYt3y/#hang-loat" id="batch-tab" data-i18n="toeic.tab.batch">Lấy hàng loạt</a>
+      <a href="/c/tDPZmkPxYt3y/#hang-loat" id="batch-tab" hidden="" data-i18n="toeic.tab.batch">Lấy hàng loạt</a>
       <a href="/c/PfiCdzKgbXp_/" id="practice-tab" data-i18n="toeic.tab.practice">Luyện đề</a>
       <button type="button" id="site-settings-btn" class="nav-settings-btn tool-settings-btn" aria-haspopup="dialog" data-i18n="nav.settings">⚙ Cài đặt</button>
     </nav>
+    <p id="tool-unavailable" class="inline-feedback" role="status" hidden=""></p>
     <div id="collect-view" class="app-view">
     <section class="source-panel" aria-labelledby="app-title">
       <h1 id="app-title" data-i18n="toeic.collect.title">Lấy và lưu đề tiếng Anh</h1>
@@ -165,7 +166,10 @@
 
     <div id="practice-view" class="app-view" hidden="">
       <section class="source-panel practice-intro" aria-labelledby="practice-title">
-        <h1 id="practice-title" data-i18n="toeic.practice.title">Luyện đề</h1>
+        <div class="results-header">
+          <h1 id="practice-title" data-i18n="toeic.practice.title">Luyện đề</h1>
+          <button type="button" data-open-history="" aria-haspopup="dialog" aria-controls="practice-history" data-i18n="toeic.history.title">Lịch sử làm đề</button>
+        </div>
         <p data-i18n="toeic.practice.desc">Chọn đề đã lưu để ôn từng Part hoặc thi thử cả đề.</p>
       </section>
       <section id="practice-setup" class="results-panel" aria-labelledby="setup-title">
@@ -216,10 +220,12 @@
             <span id="remaining" class="timer" role="timer" aria-label="Thời gian còn lại"></span>
             <button type="button" id="finish-test" class="primary" data-i18n="toeic.practice.finish">Nộp bài</button>
             <button type="button" id="retry-test" hidden="" data-i18n="toeic.practice.retry">Thiết lập lượt mới</button>
+            <button type="button" id="result-history" data-open-history="" aria-haspopup="dialog" aria-controls="practice-history" hidden="" data-i18n="toeic.history.title">Lịch sử làm đề</button>
           </div>
         </header>
         <p id="listening-status" class="listening-status" role="status" hidden=""></p>
         <p id="grade-feedback" class="grade-summary" role="status" hidden=""></p>
+        <p id="history-save-error" class="inline-feedback error" role="alert" hidden="" data-i18n="toeic.history.save_error">Trình duyệt không lưu được lượt này vào lịch sử.</p>
         <nav id="part-nav" class="part-nav" aria-label="Các Part"></nav>
         <div class="test-layout">
           <div class="test-main">
@@ -239,6 +245,15 @@
           </aside>
         </div>
       </section>
+      <dialog id="practice-history" class="history-dialog" aria-labelledby="history-title">
+        <header class="results-header">
+          <h2 id="history-title" data-i18n="toeic.history.title">Lịch sử làm đề</h2>
+          <button type="button" id="close-history" autofocus="" data-i18n="toeic.history.close">Đóng</button>
+        </header>
+        <p class="inline-feedback" data-i18n="toeic.history.local">Kết quả được lưu trong trình duyệt này.</p>
+        <p id="history-status" role="status"></p>
+        <ol id="history-list" class="history-list"></ol>
+      </dialog>
     </div>
   </main>
 

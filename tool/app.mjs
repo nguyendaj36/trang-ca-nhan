@@ -1,14 +1,13 @@
-import { extractExercises, exercisesToCsv } from './extract.mjs?v=3a5ab28039';
-import { examToCsv, listeningAvailability, normalizeExam } from './exam.mjs?v=3a5ab28039';
-import { examFolderName, prepareExamFolder, saveExamFolder } from './exam-storage.mjs?v=3a5ab28039';
-import { createPractice } from './practice.mjs?v=3a5ab28039';
-import { createBatchToeic } from './batch-toeic.mjs?v=3a5ab28039';
-import { createAuthUi } from './auth-ui.mjs?v=3a5ab28039';
-import { showToast } from './toast.mjs?v=3a5ab28039';
-import { isToeicReview } from './source.mjs?v=3a5ab28039';
-import { readChromeReview } from './chrome-review.mjs?v=3a5ab28039';
-
-createAuthUi().guardProtectedToolPage().catch((error) => console.error(error));
+import { extractExercises, exercisesToCsv } from './extract.mjs?v=6fed8a8401';
+import { examToCsv, listeningAvailability, normalizeExam } from './exam.mjs?v=6fed8a8401';
+import { examFolderName, prepareExamFolder, saveExamFolder } from './exam-storage.mjs?v=6fed8a8401';
+import { createPractice } from './practice.mjs?v=6fed8a8401';
+import { createBatchToeic } from './batch-toeic.mjs?v=6fed8a8401';
+import { createAuthUi } from './auth-ui.mjs?v=6fed8a8401';
+import { getAuthService, resolveToolAccess, TOOL_SETTINGS_CHANGE_KEY } from './auth-core.mjs?v=6fed8a8401';
+import { showToast } from './toast.mjs?v=6fed8a8401';
+import { isToeicReview } from './source.mjs?v=6fed8a8401';
+import { readChromeReview } from './chrome-review.mjs?v=6fed8a8401';
 
 const sampleUrl = 'https://www.grammar-quizzes.com/presten5b.html';
 const form = document.querySelector('#source-form');
@@ -44,13 +43,16 @@ const batchTab = document.querySelector('#batch-tab');
 const practiceTab = document.querySelector('#practice-tab');
 const viewPaths = practiceTab.hash ? null : { collect: collectTab.pathname, practice: practiceTab.pathname };
 const practice = createPractice();
+const tabs = { collect: collectTab, batch: batchTab, practice: practiceTab };
+const toolIds = { collect: 'toeic', batch: 'toeic_batch', practice: 'toeic_practice' };
+const unavailable = document.querySelector('#tool-unavailable');
+let access;
+let isAdmin = false;
+let settingsVersion = 0;
+let batch;
 async function downloadHostedExtension() {
-  const { hostedExtension } = await import('./hosted-extension.mjs?v=3a5ab28039');
+  const { hostedExtension } = await import('./hosted-extension.mjs?v=6fed8a8401');
   downloadFile('tien-ich-toeic-online.zip', hostedExtension(new URL('./', import.meta.url), viewPaths), 'application/zip');
-}
-if (batchTab && batchView) {
-  batchTab.hidden = false;
-  createBatchToeic({ onDownloadExtension: hosted ? downloadHostedExtension : null });
 }
 const collectionButtons = [fetchButton, webExample, offlineExample];
 const saveButtons = [saveButton, zipButton, csvButton, jsonButton];
@@ -68,12 +70,33 @@ if (hosted) {
 }
 
 function switchView() {
+  if (!access) return;
   const directory = location.pathname.replace(/\/(?:index\.html)?$/, '') + '/';
-  const mode = batchView && location.hash === '#hang-loat'
+  let mode = batchView && location.hash === '#hang-loat'
     ? 'batch'
     : (location.hash === '#lam-test' || (location.hash !== '#lay-de' && directory === viewPaths?.practice))
       ? 'practice'
       : 'collect';
+  if (!access[mode].allowed) {
+    if (access.collect.allowed) {
+      showToast(access[mode].message, 'error');
+      mode = 'collect';
+      history.replaceState(null, '', (viewPaths?.collect ?? location.pathname) + location.search + (viewPaths ? '' : '#lay-de'));
+    } else {
+      unavailable.textContent = access.collect.message;
+      unavailable.hidden = false;
+      collectView.hidden = true;
+      practiceView.hidden = true;
+      if (batchView) batchView.hidden = true;
+      for (const tab of Object.values(tabs)) tab?.removeAttribute('aria-current');
+      practice.pauseMedia();
+      return;
+    }
+  }
+  unavailable.hidden = true;
+  if (mode === 'batch' && !batch) {
+    batch = createBatchToeic({ onDownloadExtension: hosted ? downloadHostedExtension : null });
+  }
   if (viewPaths) {
     const path = mode === 'practice' ? viewPaths.practice : viewPaths.collect;
     if (mode === 'batch') {
@@ -83,8 +106,7 @@ function switchView() {
     } else if (location.pathname !== path || location.hash === '#lay-de' || location.hash === '#lam-test' || location.hash === '#hang-loat') {
       history.replaceState(null, '', path + location.search);
     }
-    const activeTab = mode === 'practice' ? practiceTab : mode === 'batch' ? batchTab : collectTab;
-    document.title = activeTab.textContent;
+    document.title = tabs[mode].textContent;
   }
   collectView.hidden = mode !== 'collect';
   if (batchView) batchView.hidden = mode !== 'batch';
@@ -92,28 +114,79 @@ function switchView() {
   collectTab.removeAttribute('aria-current');
   batchTab?.removeAttribute('aria-current');
   practiceTab.removeAttribute('aria-current');
-  const currentTab = mode === 'practice' ? practiceTab : mode === 'batch' ? batchTab : collectTab;
-  currentTab?.setAttribute('aria-current', 'page');
+  tabs[mode].setAttribute('aria-current', 'page');
   if (mode !== 'practice') practice.pauseMedia();
 }
 
-if (viewPaths) {
-  // Switch views in the same document so a timed attempt survives tab navigation.
-  for (const tab of [collectTab, batchTab, practiceTab].filter(Boolean)) {
-    tab.addEventListener('click', (event) => {
-      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      const target = tab === batchTab
-        ? viewPaths.collect + location.search + '#hang-loat'
-        : tab.pathname + location.search;
-      if (location.pathname + location.search + location.hash !== target) history.pushState(null, '', target);
-      switchView();
-    });
+function applyToolSettings(tools) {
+  access = {};
+  for (const [mode, toolId] of Object.entries(toolIds)) {
+    const rule = resolveToolAccess({ toolId, tools, isAdmin });
+    access[mode] = rule;
+    const tab = tabs[mode];
+    if (!tab) continue;
+    tab.hidden = !rule.visibleInCatalog;
+    tab.classList.toggle('is-tool-suspended', rule.status === 'suspended' && !rule.allowed);
+    if (rule.allowed) tab.removeAttribute('aria-disabled');
+    else tab.setAttribute('aria-disabled', 'true');
   }
-  window.addEventListener('popstate', switchView);
+  batch?.setAvailable(access.batch.allowed);
+  switchView();
 }
-window.addEventListener('hashchange', switchView);
-switchView();
+
+async function refreshToolSettings() {
+  if (!access || document.body.dataset.authState !== 'unlocked') return;
+  const version = ++settingsVersion;
+  const tools = await getAuthService().getTools();
+  if (version === settingsVersion) applyToolSettings(tools);
+}
+
+function onNavigation() {
+  if (location.hash === '#hang-loat') void refreshToolSettings();
+  else switchView();
+}
+
+// Keep timed attempts in this document while checking the destination's current status.
+for (const [mode, tab] of Object.entries(tabs)) {
+  if (!tab) continue;
+  tab.addEventListener('click', (event) => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (!access?.[mode].allowed) {
+      event.preventDefault();
+      if (access) showToast(access[mode].message, 'error');
+      return;
+    }
+    if (!viewPaths) return;
+    event.preventDefault();
+    const target = tab === batchTab
+      ? viewPaths.collect + location.search + '#hang-loat'
+      : tab.pathname + location.search;
+    if (location.pathname + location.search + location.hash !== target) history.pushState(null, '', target);
+    onNavigation();
+  });
+}
+window.addEventListener('popstate', onNavigation);
+window.addEventListener('hashchange', onNavigation);
+let refreshTimer;
+function queueSettingsRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(refreshToolSettings, 0);
+}
+window.addEventListener('focus', queueSettingsRefresh);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) queueSettingsRefresh(); });
+window.addEventListener('pageshow', (event) => { if (event.persisted) queueSettingsRefresh(); });
+window.addEventListener('storage', (event) => { if (event.key === TOOL_SETTINGS_CHANGE_KEY) queueSettingsRefresh(); });
+
+createAuthUi().guardProtectedToolPage({ toolId: 'toeic', onAccessChange(state) {
+  settingsVersion++;
+  if (state.access.status !== 'unlocked' && state.access.status !== 'bypass') {
+    access = null;
+    batch?.setAvailable(false);
+    return;
+  }
+  isAdmin = state.profile?.role === 'admin' && state.emailOtpVerified;
+  applyToolSettings(state.toolsById);
+} }).catch((error) => console.error(error));
 
 function setStatus(message, isError = false) {
   status.textContent = message;
@@ -311,7 +384,7 @@ function downloadFile(name, content, type) {
 }
 
 async function examZip(name, bundle) {
-  const { strToU8, zipSync } = await import('./vendor/fflate.mjs?v=3a5ab28039');
+  const { strToU8, zipSync } = await import('./vendor/fflate.mjs?v=6fed8a8401');
   const { media, documents } = prepareExamFolder(name, bundle);
   const files = Object.fromEntries(documents.map(([path, data]) => [path, strToU8(data)]));
   for (const [path, blob] of media) files[path] = new Uint8Array(await blob.arrayBuffer());

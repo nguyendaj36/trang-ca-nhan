@@ -1,5 +1,5 @@
-import { strToU8, zipSync } from './vendor/fflate.mjs?v=3a5ab28039';
-import extensionSources from './vendor/extension-sources.mjs?v=3a5ab28039';
+import { strToU8, zipSync } from './vendor/fflate.mjs?v=6fed8a8401';
+import extensionSources from './vendor/extension-sources.mjs?v=6fed8a8401';
 
 export function hostedExtension(origin, viewPaths) {
   const target = new URL(origin);

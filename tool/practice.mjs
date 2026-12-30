@@ -1,7 +1,9 @@
-import { answered, listeningAvailability, listeningUnits, mockQuestions, orderQuestions, parseMinutes, questionBlocks, remainingSeconds, scoreAttempt } from './exam.mjs?v=3a5ab28039';
-import { readExamLibrary, readExamJson } from './exam-storage.mjs?v=3a5ab28039';
-import { playListening } from './mock-listening.mjs?v=3a5ab28039';
-import { showToast } from './toast.mjs?v=3a5ab28039';
+import { answered, listeningAvailability, listeningUnits, mockQuestions, orderQuestions, parseMinutes, questionBlocks, remainingSeconds, scoreAttempt } from './exam.mjs?v=6fed8a8401';
+import { readExamLibrary, readExamJson } from './exam-storage.mjs?v=6fed8a8401';
+import { playListening } from './mock-listening.mjs?v=6fed8a8401';
+import { showToast } from './toast.mjs?v=6fed8a8401';
+import { getAuthService } from './auth-core.mjs?v=6fed8a8401';
+import { createPracticeHistory } from './practice-history.mjs?v=6fed8a8401';
 
 const find = (id) => document.getElementById(id);
 const stateLabels = { correct: 'Đúng', wrong: 'Sai', blank: 'Bỏ trống', ungraded: 'Chưa có đáp án', answered: 'Đã trả lời' };
@@ -75,6 +77,9 @@ export function createPractice() {
   const timerView = find('remaining');
   const grade = find('grade-feedback');
   const retry = find('retry-test');
+  const resultHistory = find('result-history');
+  const saveError = find('history-save-error');
+  const history = createPracticeHistory();
   const previous = find('previous-question');
   const next = find('next-question');
   const mediaUrls = new Map();
@@ -84,6 +89,11 @@ export function createPractice() {
   let ticker;
   let busy = false;
   let displayedUnit;
+
+  getAuthService().onAuthChange((_event, session) => {
+    const changed = history.setOwner(session?.user?.id ?? 'guest');
+    if (changed && attempt) resetAttempt();
+  });
 
   function chosenParts() {
     return [...partOptions.querySelectorAll('input:checked')].map((input) => Number(input.value));
@@ -417,26 +427,36 @@ export function createPractice() {
     return item;
   }
 
-  function finish(expired) {
+  function finish(reason = 'submitted', finishedAt = Date.now()) {
     if (!attempt || attempt.score) return;
     clearInterval(ticker);
     attempt.playback?.stop();
     listeningStatus.hidden = true;
     attempt.score = scoreAttempt(attempt.questions, attempt.answers);
-    const { correct, wrong, blank, ungraded } = attempt.score;
+    const { correct, wrong, blank, ungraded, answered } = attempt.score;
+    const unanswered = attempt.questions.length - answered;
+    const sections = [];
     finishButton.hidden = true;
     retry.hidden = false;
+    resultHistory.hidden = false;
     timerView.hidden = true;
     grade.hidden = false;
-    grade.textContent = `${expired ? 'Hết giờ · ' : ''}Đúng ${correct}/${correct + wrong + blank} câu có đáp án · ${wrong} sai · ${attempt.questions.length - attempt.score.answered} chưa trả lời${ungraded ? ` · ${ungraded} câu chưa có đáp án để chấm` : ''}.`;
+    grade.textContent = `${reason === 'expired' ? 'Hết giờ · ' : ''}Đúng ${correct}/${correct + wrong + blank} câu có đáp án · ${wrong} sai · ${unanswered} chưa trả lời${ungraded ? ` · ${ungraded} câu chưa có đáp án để chấm` : ''}.`;
     if (selected.exam.format === 'toeic') {
-      const sections = [['Listening', ({ part }) => part <= 4], ['Reading', ({ part }) => part > 4]];
-      for (const [label, belongs] of sections) {
+      for (const [label, belongs] of [['Listening', ({ part }) => part <= 4], ['Reading', ({ part }) => part > 4]]) {
         const questions = attempt.questions.filter(belongs);
         if (!questions.length) continue;
         const correctCount = questions.filter(({ id }) => attempt.score.states.get(id) === 'correct').length;
-        grade.append(element('span', `${label} ${correctCount}/${questions.length}`, 'test-section-score'));
+        sections.push(`${label} ${correctCount}/${questions.length}`);
       }
+    }
+    for (const section of sections) grade.append(element('span', section, 'test-section-score'));
+    try {
+      history.save({ title: selected.exam.title, mock: attempt.mock, parts: attempt.parts, finishedAt,
+        seconds: Math.max(0, Math.round((finishedAt - attempt.startedAt) / 1000)), reason,
+        correct, wrong, blank, ungraded, unanswered, sections });
+    } catch {
+      saveError.hidden = false;
     }
     render();
   }
@@ -444,7 +464,7 @@ export function createPractice() {
   function startReading(endedAt) {
     const position = attempt.questions.findIndex(({ id }) => !attempt.listeningIds.has(id));
     if (position < 0) {
-      finish(false);
+      finish('submitted', endedAt);
       return;
     }
     attempt.phase = 'reading';
@@ -467,7 +487,7 @@ export function createPractice() {
     const seconds = remainingSeconds(attempt.deadline);
     const display = (value) => String(value).padStart(2, '0');
     timerView.textContent = `${display(Math.floor(seconds / 60))}:${display(seconds % 60)}`;
-    if (seconds === 0) finish(true);
+    if (seconds === 0) finish('expired', attempt.deadline);
     return seconds > 0;
   }
 
@@ -475,7 +495,7 @@ export function createPractice() {
     const tracks = units.flatMap((unit) => unit.paths.map((path) => ({ path, unit })));
     listeningStatus.textContent = 'Đang chuẩn bị phần Listening…';
     function playbackError(track) {
-      finish(false);
+      finish('interrupted');
       listeningStatus.hidden = false;
       const number = track?.unit.members[0].number ?? units[0].members[0].number;
       const errMsg = `Lượt thi bị gián đoạn tại câu ${number} vì trình duyệt không phát được âm thanh. Hãy kiểm tra tệp nghe trước khi bắt đầu lượt mới.`;
@@ -527,9 +547,10 @@ export function createPractice() {
     const phase = mock ? (units.length ? 'listening' : 'reading') : 'study';
     const blocks = new Map(questionBlocks(questions).flatMap((block) => block.map(({ id }) => [id, block])));
     const positions = new Map(questions.map(({ id }, index) => [id, index]));
-    attempt = { mock, phase, parts, questions, blocks, positions, listeningIds, answers: new Map(),
+    const startedAt = Date.now();
+    attempt = { mock, phase, startedAt, parts, questions, blocks, positions, listeningIds, answers: new Map(),
       groups: new Map(selected.exam.groups.map((group) => [group.id, group])),
-      position: units.length ? positions.get(units[0].members[0].id) : 0, deadline: Date.now() + minutes * 60_000 };
+      position: units.length ? positions.get(units[0].members[0].id) : 0, deadline: startedAt + minutes * 60_000 };
     displayedUnit = undefined;
     checkView();
     find('active-title').textContent = `${mock ? 'Thi thử' : 'Ôn tập'} · ${selected.exam.title}`;
@@ -538,19 +559,26 @@ export function createPractice() {
     listeningStatus.hidden = phase !== 'listening';
     grade.hidden = true;
     retry.hidden = true;
+    resultHistory.hidden = true;
+    saveError.hidden = true;
     render();
     tick();
     ticker = setInterval(tick, 500);
     card.querySelector('h4').focus({ preventScroll: true });
     if (units.length) startListening(units);
   });
-  finishButton.addEventListener('click', () => { if (tick() && attempt.phase !== 'listening') finish(false); });
-  retry.addEventListener('click', () => {
+  finishButton.addEventListener('click', () => { if (tick() && attempt.phase !== 'listening') finish(); });
+  function resetAttempt() {
+    clearInterval(ticker);
+    attempt?.playback?.stop();
     attempt = null;
     board.querySelectorAll('audio').forEach((audio) => audio.pause());
     card.replaceChildren();
     context.replaceChildren();
     checkView();
+  }
+  retry.addEventListener('click', () => {
+    resetAttempt();
     startButton.focus();
   });
   previous.addEventListener('click', () => {

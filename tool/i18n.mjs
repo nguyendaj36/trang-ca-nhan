@@ -1,4 +1,4 @@
-import { getLocalPreferences } from './auth-core.mjs?v=3a5ab28039';
+import { getLocalPreferences } from './auth-core.mjs?v=6fed8a8401';
 
 const STRINGS = {
   vi: {
@@ -15,7 +15,7 @@ const STRINGS = {
     'footer.back_tools': '← Quay về trang Công cụ',
 
     // Homepage
-    'home.title': 'Giới thiệu · nguyendaj36',
+    'home.title': 'Trang chủ · nguyendaj36',
     'home.kicker': 'Giới thiệu bản thân',
     'home.hello': 'Xin chào,',
     'home.iam': 'mình là',
@@ -102,6 +102,19 @@ const STRINGS = {
     'toeic.practice.prev': 'Mục trước',
     'toeic.practice.next': 'Mục tiếp',
     'toeic.practice.questions_in_part': 'Câu hỏi trong Part',
+    'toeic.history.title': 'Lịch sử làm đề',
+    'toeic.history.close': 'Đóng',
+    'toeic.history.local': 'Kết quả được lưu trong trình duyệt này.',
+    'toeic.history.empty': 'Bạn chưa có lượt làm đề nào. Kết quả sẽ xuất hiện ở đây sau khi nộp bài.',
+    'toeic.history.read_error': 'Trình duyệt không đọc được lịch sử làm đề.',
+    'toeic.history.save_error': 'Trình duyệt không lưu được lượt này vào lịch sử.',
+    'toeic.history.score': '{correct}/{graded} câu đúng',
+    'toeic.history.no_key': 'Chưa có đáp án để chấm',
+    'toeic.history.details': '{wrong} sai · {unanswered} chưa trả lời',
+    'toeic.history.ungraded': '{count} câu thiếu đáp án gốc',
+    'toeic.history.duration': 'Thời gian làm bài {time}',
+    'toeic.history.expired': 'Hết giờ',
+    'toeic.history.interrupted': 'Gián đoạn khi phát âm thanh',
 
     // Auth modals & Settings
     'auth.title.login': 'Yêu cầu đăng nhập để sử dụng tính năng này',
@@ -304,7 +317,7 @@ const STRINGS = {
     'footer.back_tools': '← Back to Tools',
 
     // Homepage
-    'home.title': 'About · nguyendaj36',
+    'home.title': 'Home · nguyendaj36',
     'home.kicker': 'About me',
     'home.hello': 'Hello,',
     'home.iam': 'I am',
@@ -391,6 +404,19 @@ const STRINGS = {
     'toeic.practice.prev': 'Previous',
     'toeic.practice.next': 'Next',
     'toeic.practice.questions_in_part': 'Questions in Part',
+    'toeic.history.title': 'Exam history',
+    'toeic.history.close': 'Close',
+    'toeic.history.local': 'Results are saved in this browser.',
+    'toeic.history.empty': 'No attempts yet. Your results will appear here after you submit an exam.',
+    'toeic.history.read_error': 'The browser could not read your exam history.',
+    'toeic.history.save_error': 'The browser could not save this attempt to your history.',
+    'toeic.history.score': '{correct}/{graded} correct',
+    'toeic.history.no_key': 'No answer key available',
+    'toeic.history.details': '{wrong} incorrect · {unanswered} unanswered',
+    'toeic.history.ungraded': 'Missing answer keys: {count}',
+    'toeic.history.duration': 'Time taken {time}',
+    'toeic.history.expired': 'Time expired',
+    'toeic.history.interrupted': 'Audio playback interrupted',
 
     // Auth modals & Settings
     'auth.title.login': 'Sign in required to use this feature',

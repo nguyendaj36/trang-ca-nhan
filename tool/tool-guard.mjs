@@ -1,5 +1,5 @@
-import { detectActiveTool, isProtectedPath } from './auth-core.mjs?v=3a5ab28039';
-import { createAuthUi } from './auth-ui.mjs?v=3a5ab28039';
+import { detectActiveTool, isProtectedPath } from './auth-core.mjs?v=6fed8a8401';
+import { createAuthUi } from './auth-ui.mjs?v=6fed8a8401';
 
 if (typeof document !== 'undefined') {
   const toolId = document.body?.dataset?.toolId || detectActiveTool(location.pathname) || 'blockchain';

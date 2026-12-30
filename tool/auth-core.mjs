@@ -1,4 +1,4 @@
-import { authConfig } from './auth-config.mjs?v=3a5ab28039';
+import { authConfig } from './auth-config.mjs?v=6fed8a8401';
 
 export const DEFAULT_PREFERENCES = {
   language: 'vi',
@@ -69,6 +69,8 @@ export const DEFAULT_TOOLS = [
   },
 ];
 
+export const TOOL_SETTINGS_CHANGE_KEY = 'nguyendaj36-tool-settings-changed';
+
 export function indexToolsById(tools = DEFAULT_TOOLS) {
   const map = {};
   for (const item of DEFAULT_TOOLS) map[item.id] = { ...item };
@@ -99,8 +101,9 @@ export function resolveToolAccess({ toolId, tools = DEFAULT_TOOLS, isAdmin = fal
     status = 'disabled';
     message = (parent?.status === 'disabled' ? parent.disabled_message : tool.disabled_message)
       || 'Công cụ này hiện đang tắt.';
-    allowed = isAdmin;
-    visibleInCatalog = isAdmin;
+    // Turning batch collection off also removes it from an admin's normal TOEIC page.
+    allowed = isAdmin && !(tool.id === 'toeic_batch' && tool.status === 'disabled');
+    visibleInCatalog = allowed;
   } else if (isSuspended) {
     status = 'suspended';
     message = (parent?.status === 'suspended' ? parent.disabled_message : tool.disabled_message)
@@ -118,7 +121,7 @@ export function resolveToolAccess({ toolId, tools = DEFAULT_TOOLS, isAdmin = fal
     status,
     allowed,
     visibleInCatalog,
-    bypassedByAdmin: Boolean(isAdmin && (status === 'disabled' || status === 'suspended')),
+    bypassedByAdmin: Boolean(allowed && (status === 'disabled' || status === 'suspended')),
     message,
     tool,
   };
@@ -348,6 +351,13 @@ export function evaluateAccessState({
   tabVerified = false,
   now = Date.now(),
 }) {
+  if (toolAccess && !toolAccess.allowed && (toolAccess.status === 'disabled' || toolAccess.status === 'suspended')) {
+    return {
+      status: toolAccess.status === 'suspended' ? 'tool_suspended' : 'tool_disabled',
+      reason: toolAccess.message
+        || (toolAccess.status === 'suspended' ? 'Công cụ này hiện đang tạm ngưng hoạt động.' : 'Công cụ này hiện đang tắt.'),
+    };
+  }
   if (isLocalhost && !requireAuthOnLocalhost && !requireAdmin) {
     return { status: 'bypass', reason: 'localhost' };
   }
@@ -355,13 +365,6 @@ export function evaluateAccessState({
     return { status: 'unconfigured', reason: 'missing_supabase_config' };
   }
   const isAdmin = profile?.role === 'admin';
-  if (toolAccess && (toolAccess.status === 'disabled' || toolAccess.status === 'suspended') && !isAdmin) {
-    return {
-      status: toolAccess.status === 'suspended' ? 'tool_suspended' : 'tool_disabled',
-      reason: toolAccess.message
-        || (toolAccess.status === 'suspended' ? 'Công cụ này hiện đang tạm ngưng hoạt động.' : 'Công cụ này hiện đang tắt.'),
-    };
-  }
   if (!session?.user) {
     return { status: 'unauthenticated', reason: 'no_session' };
   }
@@ -428,7 +431,7 @@ export function getAuthService(config = authConfig) {
   async function getClient() {
     if (!isAuthConfigured(config)) return null;
     if (!clientPromise) {
-      clientPromise = import('./vendor/supabase.mjs?v=3a5ab28039').then(({ createClient }) => {
+      clientPromise = import('./vendor/supabase.mjs?v=6fed8a8401').then(({ createClient }) => {
         const client = createClient(config.supabaseUrl.trim(), config.supabaseAnonKey.trim(), {
           auth: {
             persistSession: true,
@@ -485,16 +488,21 @@ export function getAuthService(config = authConfig) {
   }
 
   async function fetchAppTools(client) {
+    let tools = [];
     try {
       const { data, error } = await client
         .from('app_tools')
         .select('id, name, description, category, parent_id, route_path, status, disabled_message, sort_order, updated_at')
         .order('sort_order', { ascending: true });
-      if (!error && Array.isArray(data) && data.length > 0) return data;
+      if (!error && Array.isArray(data)) tools = data;
     } catch {
       // Table may not exist yet before admin-schema.sql is applied.
     }
-    return DEFAULT_TOOLS.map((t) => ({ ...t }));
+    if (tools.some((t) => t.id === 'toeic') && tools.some((t) => t.id === 'toeic_batch')) return tools;
+    const indexed = indexToolsById(tools);
+    indexed.toeic_batch = { ...indexed.toeic_batch, status: 'disabled',
+      disabled_message: 'Chưa đọc được trạng thái Lấy hàng loạt. Vui lòng thử lại sau.' };
+    return Object.values(indexed);
   }
 
   async function fetchOrCreateProfile(client, user) {
@@ -666,6 +674,10 @@ export function getAuthService(config = authConfig) {
       return () => listeners.delete(fn);
     },
     getState,
+    async getTools() {
+      const client = await getClient();
+      return client ? fetchAppTools(client) : DEFAULT_TOOLS;
+    },
 
     async signUp({ email, password, displayName }) {
       const client = await requireClient();
@@ -978,6 +990,7 @@ export function getAuthService(config = authConfig) {
         p_disabled_message: disabledMessage,
       });
       if (error) throw new Error(mapAuthError(error));
+      try { localStorage.setItem(TOOL_SETTINGS_CHANGE_KEY, crypto.randomUUID()); } catch {}
       return data;
     },
   };

@@ -11,9 +11,9 @@ import {
   resolveToolAccess,
   shouldShowToolPreferencesTab,
   validatePasswordStrength,
-} from './auth-core.mjs?v=3a5ab28039';
-import { applyAppearanceAndLanguage, t } from './i18n.mjs?v=3a5ab28039';
-import { showToast } from './toast.mjs?v=3a5ab28039';
+} from './auth-core.mjs?v=6fed8a8401';
+import { applyAppearanceAndLanguage, t } from './i18n.mjs?v=6fed8a8401';
+import { showToast } from './toast.mjs?v=6fed8a8401';
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -1280,47 +1280,6 @@ export function createAuthUi() {
     }
   }
 
-  function applyToeicSubToolControls(state) {
-    const isAdmin = state?.profile?.role === 'admin' && Boolean(state?.emailOtpVerified);
-    const subConfigs = [
-      { id: 'toeic_batch', tabSelector: '#batch-tab', hash: '#hang-loat' },
-      { id: 'toeic_practice', tabSelector: '#practice-tab', hash: '#lam-test' },
-    ];
-    for (const cfg of subConfigs) {
-      const tab = document.querySelector(cfg.tabSelector);
-      if (!tab) continue;
-      const access = resolveToolAccess({ toolId: cfg.id, tools: state?.toolsById, isAdmin });
-      tab.classList.remove('is-tool-suspended');
-      if (!access.visibleInCatalog) {
-        tab.hidden = true;
-      } else if (!access.allowed && access.status === 'suspended') {
-        // Keep tab visible when suspended, intercept clicks and show notice toast
-        tab.hidden = false;
-        tab.classList.add('is-tool-suspended');
-        if (!tab.dataset.suspendedBound) {
-          tab.dataset.suspendedBound = '1';
-          tab.addEventListener('click', (event) => {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            showToast(access.message || 'Tính năng này hiện đang tạm ngưng.', 'error');
-          }, true);
-        }
-      }
-      // Both 'disabled' and 'suspended' block direct hash access; 'hidden' still allows opening via direct URL!
-      const enforceBlockedHash = () => {
-        if (!access.allowed && location.hash === cfg.hash) {
-          location.hash = '#lay-de';
-          showToast(access.message || (access.status === 'suspended' ? 'Tính năng này hiện đang tạm ngưng.' : 'Tính năng này hiện đang tắt.'), 'error');
-        }
-      };
-      enforceBlockedHash();
-      if (!access.allowed && !tab.dataset.hashGuardBound) {
-        tab.dataset.hashGuardBound = '1';
-        window.addEventListener('hashchange', enforceBlockedHash);
-      }
-    }
-  }
-
   function bindProtectedLinks() {
     document.querySelectorAll('a[href]').forEach((link) => {
       let targetUrl;
@@ -1399,7 +1358,7 @@ export function createAuthUi() {
   }
 
   // Used on /c/tDPZmkPxYt3y/, /c/PfiCdzKgbXp_/, /tool/, /blockchain/, and /admin/ (direct link protection!)
-  async function guardProtectedToolPage({ requireAdmin = false, toolId = null } = {}) {
+  async function guardProtectedToolPage({ requireAdmin = false, toolId = null, onAccessChange } = {}) {
     applyAppearanceAndLanguage(getLocalPreferences());
     bindSettingsButtons();
     watchRecoveryEvent();
@@ -1456,9 +1415,8 @@ export function createAuthUi() {
       });
     }
 
-    // Apply TOEIC sub-tool visibility (batch / practice) and Admin preview notice
+    onAccessChange?.(unlockedState);
     if (!requireAdmin && unlockedState) {
-      if (activeToolId !== 'blockchain') applyToeicSubToolControls(unlockedState);
       if (unlockedState.toolAccess?.bypassedByAdmin) {
         const statusWord = unlockedState.toolAccess.status === 'suspended' ? 'Đang tạm ngưng' : 'Đang tắt';
         showToast(`Chế độ Admin: Công cụ này hiện ở trạng thái "${statusWord}" đối với người dùng.`, 'success');
@@ -1474,8 +1432,9 @@ export function createAuthUi() {
         const next = await auth.getState({ requireAdmin, toolId: activeToolId });
         updateSettingsButtonIndicators(next);
         if (next.access.status !== 'unlocked' && next.access.status !== 'bypass') {
-          showBlockingWall(next, requireAdmin ? () => location.reload() : undefined, { requireAdmin, toolId: activeToolId });
+          showBlockingWall(next, requireAdmin ? () => location.reload() : onAccessChange, { requireAdmin, toolId: activeToolId });
         }
+        onAccessChange?.(next);
       }
     });
 

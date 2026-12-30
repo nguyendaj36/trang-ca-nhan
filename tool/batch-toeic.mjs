@@ -1,8 +1,8 @@
-import { listeningAvailability, normalizeExam } from './exam.mjs?v=3a5ab28039';
-import { auditSavedExam, examFolderName, replaceExamFolder, saveExamFolder } from './exam-storage.mjs?v=3a5ab28039';
-import { getLocalPreferences } from './auth-core.mjs?v=3a5ab28039';
-import { showToast } from './toast.mjs?v=3a5ab28039';
-import { prepareChromeToeicReview, readChromeReview, scanChromeToeicCatalog } from './chrome-review.mjs?v=3a5ab28039';
+import { listeningAvailability, normalizeExam } from './exam.mjs?v=6fed8a8401';
+import { auditSavedExam, examFolderName, replaceExamFolder, saveExamFolder } from './exam-storage.mjs?v=6fed8a8401';
+import { getLocalPreferences } from './auth-core.mjs?v=6fed8a8401';
+import { showToast } from './toast.mjs?v=6fed8a8401';
+import { prepareChromeToeicReview, readChromeReview, scanChromeToeicCatalog } from './chrome-review.mjs?v=6fed8a8401';
 
 const STORAGE_KEYS = {
   parent: 'toeic-batch-parent-path',
@@ -334,6 +334,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
   let scanning = false;
   let running = false;
   let runController = null;
+  let availability = new AbortController();
   let activeUser = '';
 
   if (hosted) {
@@ -813,7 +814,8 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
   }
 
   async function scanCatalog() {
-    if (scanning || running) return;
+    const { signal } = availability;
+    if (signal.aborted || scanning || running) return;
     scanning = true;
     setRunFeedback('');
     setScanFeedback('Đang quét danh sách đề từ study.thaylongtoeic.com…', { loading: true });
@@ -827,7 +829,8 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
         diskWarning = ` (${error.message})`;
       }
 
-      const catalog = await scanChromeToeicCatalog((msg) => setScanFeedback(msg, { loading: true }));
+      if (signal.aborted) return;
+      const catalog = await scanChromeToeicCatalog((msg) => setScanFeedback(msg, { loading: true }), signal);
       activeUser = catalog.user || '';
       categories = catalog.categories || [];
       const catOrder = new Map(categories.map((cat, idx) => [cat.name, idx]));
@@ -904,7 +907,8 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
   }
 
   async function runQueue(queue) {
-    if (running || scanning || !queue.length) return;
+    const accessSignal = availability.signal;
+    if (accessSignal.aborted || running || scanning || !queue.length) return;
     if (hosted) {
       if (!canPickDirectory) {
         setRunFeedback('Hãy mở trang bằng Google Chrome hoặc Microsoft Edge trên máy tính để lưu hàng loạt vào thư mục.', { error: true });
@@ -940,6 +944,7 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
         return;
       }
     }
+    if (accessSignal.aborted || running) return;
     const parentLabel = diskState?.parent ?? parentInput.value.trim();
 
     const code = codeInput.value.trim();
@@ -1387,5 +1392,16 @@ export function createBatchToeic({ onDownloadExtension } = {}) {
   }
 
   syncControls();
-  return { isRunning: () => running };
+  return {
+    isRunning: () => running,
+    setAvailable(allowed) {
+      if (allowed) {
+        if (availability.signal.aborted) availability = new AbortController();
+        return;
+      }
+      availability.abort();
+      runController?.abort();
+      if (doneDialog?.open) doneDialog.close();
+    },
+  };
 }
